@@ -1936,6 +1936,70 @@ export class AppointmentsPage extends BasePage {
     });
   }
 
+  /**
+   * Attempts to advance from Step 3 (Personal details / Add participant) without populating required fields and verifies errors (OVAC-5260).
+   */
+  async verifyAddParticipantRequiredFieldsValidation(procedureTitle: string = 'Prueba iñaki') {
+    await test.step('Verify participant required fields validation in Appointment creation Step 3', async () => {
+      const drawer = await this.openNewAppointmentDrawer();
+
+      // Step 1: Select procedure
+      const addProc = drawer.getByText(/Add procedure|Añadir trámite/i).first();
+      await addProc.waitFor({ state: 'visible', timeout: 5000 });
+      await addProc.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(800);
+
+      const procModal = this.page.locator('.MuiDialog-root, [role="dialog"]').filter({ has: this.page.locator('table') }).first();
+      await procModal.waitFor({ state: 'visible', timeout: 5000 });
+      const procSearch = procModal.getByPlaceholder(/Search for procedures|Buscar/i);
+      if (await procSearch.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await procSearch.fill(procedureTitle);
+        await this.page.waitForTimeout(800);
+      }
+      const firstRow = procModal.locator('table tbody tr').first();
+      await firstRow.waitFor({ state: 'visible', timeout: 5000 });
+      await firstRow.locator('input[type="checkbox"]').first().evaluate(el => (el as HTMLElement).click());
+      await procModal.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(800);
+
+      const continueStep1 = drawer.getByRole('button', { name: /Continue|Continuar/i }).first();
+      if (await continueStep1.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await continueStep1.evaluate(el => (el as HTMLElement).click());
+        await this.page.waitForTimeout(800);
+      }
+
+      // Step 2: Select first available day AND first available time slot (e.g., "11:00 - 11:15")
+      const enabledDay = drawer.locator('button:not([disabled])').filter({ hasText: /^\d{1,2}$/ }).first();
+      if (await enabledDay.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await enabledDay.evaluate(el => (el as HTMLElement).click());
+        await this.page.waitForTimeout(800);
+      }
+      const timeSlot = drawer.locator('button:not([disabled])').filter({ hasText: /\d{1,2}:\d{2}\s*-/ }).first();
+      if (await timeSlot.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await timeSlot.evaluate(el => (el as HTMLElement).click());
+        await this.page.waitForTimeout(500);
+      }
+      await drawer.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(1000);
+
+      // Step 3 (Personal details): Ensure required participant fields are visible, click Continue/Save empty
+      const nameInput = drawer.locator('#appointment-kiosk-participant-name').or(drawer.getByRole('textbox', { name: /^Name|^Nombre/i })).first();
+      await nameInput.waitFor({ state: 'visible', timeout: 10000 });
+      await nameInput.fill('');
+
+      const submitBtn = drawer.getByRole('button', { name: /Save|Continue|Guardar|Continuar/i }).first();
+      await submitBtn.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(600);
+
+      const errorMessages = drawer.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [class*="error"], [role="alert"]')
+        .filter({ hasText: /required|obligatorio|requerido/i });
+      await expect(errorMessages.first()).toBeVisible({ timeout: 10000 });
+      expect(await errorMessages.count()).toBeGreaterThanOrEqual(2);
+      await expect(nameInput).toBeVisible();
+
+      await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
+    });
+  }
 }
 
 

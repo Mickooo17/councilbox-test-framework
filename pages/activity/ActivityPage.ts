@@ -979,4 +979,27 @@ export class ActivityPage extends BasePage {
       await expect(this.page.getByRole('button', { name: /^Export$|^Exportar$/i }).first()).toBeVisible({ timeout: 10000 });
     });
   }
+
+  /**
+   * Navigates to Activity -> Processes tab, clicks EXPORT, and verifies CSV download (OVAC-5396).
+   */
+  async exportProcessesCsvFromActivity(companyId: number = 1112): Promise<string> {
+    return await test.step('Export Processes file from Activity page', async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, 'activity/dashboardManagements'), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const exportBtn = this.page.getByRole('button', { name: /^Export$|^Exportar$/i }).first();
+      await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
+
+      const downloadPromise = this.page.waitForEvent('download', { timeout: 20000 });
+      await exportBtn.click({ force: true });
+      const download = await downloadPromise;
+
+      const filename = download.suggestedFilename();
+      expect(filename).toMatch(/\.(csv|xlsx)$/i);
+      const filePath = await download.path();
+      expect(filePath).toBeTruthy();
+      return filename;
+    });
+  }
 }

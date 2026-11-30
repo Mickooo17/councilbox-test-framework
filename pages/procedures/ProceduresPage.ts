@@ -1419,4 +1419,86 @@ export class ProceduresPage extends BasePage {
             await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
         });
     }
+
+    /**
+     * Adds a consent with an uploaded attachment via Attachments tab and saves it (OVAC-5126).
+     */
+    async addConsentWithAttachment(title: string, description: string, filePath: string, expectedFileToken: string) {
+        await test.step(`Create consent "${title}" with attachment`, async () => {
+            const drawer = await this.openConsentTypeDrawer(/Request acceptance\/rejection|Solicitar aceptación/i);
+            const titleInput = drawer.locator('#agenda-editor-title-input').first();
+            await titleInput.fill(title);
+
+            const descEditor = drawer.locator('.ql-editor').first();
+            if (await descEditor.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await descEditor.fill(description);
+            }
+
+            const attTab = drawer.locator('[role="tab"], .MuiTab-root').filter({ hasText: /Attachment|Adjunt/i }).first();
+            await attTab.click();
+            await this.page.waitForTimeout(600);
+
+            const fileInput = this.page.locator('input[type="file"]').first();
+            await fileInput.setInputFiles(filePath);
+            await expect(drawer.getByText(new RegExp(expectedFileToken, 'i')).first()).toBeVisible({ timeout: 15000 });
+            await this.dismissToastOrModal();
+
+            // Return to Details tab cleanly so form state is synced before saving
+            const detailsTab = drawer.locator('[role="tab"], .MuiTab-root').filter({ hasText: /Details|Detalles/i }).first();
+            await detailsTab.click();
+            await titleInput.press('Tab');
+            await this.page.waitForTimeout(400);
+
+            const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+            await expect(saveBtn).toBeEnabled({ timeout: 5000 });
+            await saveBtn.click();
+            await titleInput.waitFor({ state: 'hidden', timeout: 15000 });
+            await this.page.waitForTimeout(1000);
+
+            await expect(this.page.locator('.MuiAccordion-root').filter({ hasText: title }).first()).toBeVisible({ timeout: 15000 });
+        });
+    }
+
+    /**
+     * Uploads a document in Procedure Documentation drawer, then deletes the attached document via its remove button (OVAC-5144).
+     */
+    async verifyDeleteUploadedDocumentInDocumentationDrawer(procedureId: string | number, folderTitle: string, filePath: string, expectedFileToken: string, companyId: number = 1112) {
+        await test.step('Upload document in Documentation drawer and delete it', async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/documentation`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const addBtn = this.page.getByRole('button', { name: /^Add$|^Añadir$/i }).first();
+            await addBtn.waitFor({ state: 'visible', timeout: 15000 });
+            await addBtn.click({ force: true });
+
+            const drawer = this.page.locator('[role="dialog"]').last();
+            const titleInput = drawer.locator('#document-editor-title-input, input[type="text"]').first();
+            await titleInput.waitFor({ state: 'visible', timeout: 10000 });
+            await titleInput.fill(folderTitle);
+
+            const attTab = drawer.locator('[role="tab"], .MuiTab-root').filter({ hasText: /Attachment|Adjunt/i }).first();
+            await attTab.click();
+            await this.page.waitForTimeout(600);
+
+            const fileInput = this.page.locator('input[type="file"]').first();
+            await fileInput.setInputFiles(filePath);
+            const fileItem = drawer.getByText(new RegExp(expectedFileToken, 'i')).first();
+            await expect(fileItem).toBeVisible({ timeout: 15000 });
+
+            // Locate and click the delete / remove ('x' or trash) icon/button in the uploaded file row
+            const removeBtn = drawer.locator('button:has(.ri-close-line), button:has(.ri-close-fill), button:has(.ri-delete-bin-line), button:has(.ri-delete-bin-fill), i.ri-close-line, i.ri-close-fill, i.ri-delete-bin-line').last();
+            await removeBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await removeBtn.click({ force: true });
+
+            const confirmDelete = this.page.locator('#modal-button-accept, .MuiDialog-root button')
+                .filter({ hasText: /^Delete$|^Accept$|^Eliminar$|^Aceptar$/i })
+                .last();
+            if (await confirmDelete.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await confirmDelete.click({ force: true });
+            }
+
+            await expect(drawer.getByText(new RegExp(expectedFileToken, 'i'))).toHaveCount(0, { timeout: 10000 });
+            await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
+        });
+    }
 }

@@ -1175,4 +1175,12 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyEntitiesFilterWithMultipleEntities();
   });
 
+  test('The user is not able to add participant without populating required fields - Participant tab @OVAC-5260 @regression', async ({
+    appointmentsPage,
+  }) => {
+    // 1-9. Navigate to Appointments, advance to Step 3 (Personal details), submit empty fields and verify validation errors
+    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.verifyAddParticipantRequiredFieldsValidation('Prueba iñaki');
+  });
+
 });

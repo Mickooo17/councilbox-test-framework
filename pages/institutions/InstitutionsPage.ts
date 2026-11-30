@@ -854,4 +854,172 @@ export class InstitutionsPage extends BasePage {
             await this.page.keyboard.press('Escape');
         });
     }
+
+    /**
+     * Attempts to add a new entity without filling required fields and verifies validation errors (OVAC-5267).
+     */
+    async verifyAddEntityRequiredFieldsValidation(companyId: number = 1112) {
+        await test.step('Attempt to create entity with empty required fields and verify validation errors', async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, 'entities'), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const fab = this.page.locator('button[aria-label="Actions"], .MuiFab-root, button:has(.ri-add-line)').first();
+            await fab.waitFor({ state: 'visible', timeout: 10000 });
+            await fab.click({ force: true });
+
+            await this.page.waitForURL(/\/entities\/create/i, { timeout: 15000 });
+            const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$|^Create$|^Crear$/i }).first();
+            await saveBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await saveBtn.click({ force: true });
+
+            const requiredErrors = this.page.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [class*="error"], [role="alert"]')
+                .filter({ hasText: /required|obligatorio|requerido/i });
+            await expect(requiredErrors.first()).toBeVisible({ timeout: 10000 });
+            expect(await requiredErrors.count()).toBeGreaterThanOrEqual(3);
+            await expect(this.page).toHaveURL(/\/entities\/create/i);
+        });
+    }
+
+    /**
+     * Verifies Licenses tab is present on organization/entity edit page and loads licenses table (OVAC-5395).
+     */
+    async verifyLicensesTabVisible(companyId: number = 1112) {
+        await test.step(`Verify Licenses tab is visible and functional for entity #${companyId}`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/settings`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const licensesTab = this.page.locator('[role="tab"], button').filter({ hasText: /^LICENSES$|^LICENCIAS$/i }).first();
+            await expect(licensesTab).toBeVisible({ timeout: 10000 });
+            await licensesTab.click();
+
+            await expect(this.page).toHaveURL(/\/general\/licenses/i, { timeout: 10000 });
+            await expect(this.page.getByText(/Show expired licenses|Mostrar licencias caducadas/i).first()).toBeVisible({ timeout: 10000 });
+            await expect(this.page.locator('table thead').getByText(/Code|Código/i).first()).toBeVisible({ timeout: 10000 });
+            await expect(this.page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
+        });
+    }
+
+    /**
+     * Enables/Disables a license via its 3-dots menu on the Licenses tab and verifies status across Enabled/Disabled filters before restoring original state (OVAC-5393).
+     */
+    async verifyToggleLicenseEnableDisable(companyId: number = 1112) {
+        await test.step(`Toggle license status (Disable -> Enable) for entity #${companyId}`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/licenses`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const firstRow = this.page.locator('table tbody tr').first();
+            await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+            const rowText = await firstRow.innerText();
+            const licenseCode = rowText.match(/\d+-\d+/)?.[0];
+            expect(licenseCode, 'Expected an active license code in the first table row').toBeTruthy();
+
+            const targetRow = this.page.locator('table tbody tr').filter({ hasText: licenseCode! }).first();
+            await expect(targetRow).toContainText(/Active|Activa/i, { timeout: 5000 });
+
+            const clickLicenseAction = async (actionRegex: RegExp) => {
+                await targetRow.locator('button').last().click({ force: true });
+                await this.page.waitForTimeout(400);
+                const menuItem = this.page.locator('.MuiPopover-root, [role="menu"]').last()
+                    .getByText(actionRegex)
+                    .first();
+                await menuItem.waitFor({ state: 'visible', timeout: 5000 });
+                await menuItem.click({ force: true });
+                const confirmBtn = this.page.locator('#modal-button-accept, .MuiDialog-root button')
+                    .filter({ hasText: /^Accept$|^Confirm$|^Disable$|^Enable$|^Aceptar$|^Desactivar$|^Activar$/i })
+                    .last();
+                if (await confirmBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+                    await confirmBtn.click({ force: true });
+                }
+                await this.page.waitForTimeout(1200);
+            };
+
+            const selectStatusFilter = async (currentValueRegex: RegExp, targetOptionRegex: RegExp) => {
+                const combos = this.page.locator('input[role="combobox"]');
+                const count = await combos.count();
+                let clicked = false;
+                for (let i = 0; i < count; i++) {
+                    const val = await combos.nth(i).inputValue().catch(() => '');
+                    if (currentValueRegex.test(val)) {
+                        await combos.nth(i).click({ force: true });
+                        clicked = true;
+                        break;
+                    }
+                }
+                expect(clicked, `Expected status filter combobox matching ${currentValueRegex}`).toBeTruthy();
+                await this.page.waitForTimeout(400);
+                const opt = this.page.locator('[role="listbox"] [role="option"], [role="option"], .MuiPopover-root div, .MuiPopover-root li')
+                    .filter({ hasText: targetOptionRegex })
+                    .first();
+                await opt.waitFor({ state: 'visible', timeout: 5000 });
+                await opt.click({ force: true });
+                await this.page.waitForTimeout(1200);
+            };
+
+            // 1. Disable the active license -> verify it disappears from Enabled and appears as Inactive under Disabled
+            await clickLicenseAction(/^Disable$|^Desactivar$/i);
+            await selectStatusFilter(/^Enabled$|^Activad/i, /^Disabled$|^Inactive$|^Desactivad/i);
+            await expect(targetRow).toBeVisible({ timeout: 10000 });
+            await expect(targetRow).toContainText(/Disabled|Inactive|Desactivada|Inactiva/i, { timeout: 10000 });
+
+            // 2. Restore license -> click Enable under Disabled filter, switch back to Enabled and verify Active
+            await clickLicenseAction(/^Enable$|^Activar$/i);
+            await selectStatusFilter(/^Disabled$|^Inactive$|^Desactivad/i, /^Enabled$|^Active$|^Activad/i);
+            await expect(targetRow).toBeVisible({ timeout: 10000 });
+            await expect(targetRow).toContainText(/Active|Activa/i, { timeout: 10000 });
+        });
+    }
+
+    /**
+     * Verifies the "Name" column on the Institutions (Entities) page sorts rows ascending and descending (OVAC-5028).
+     */
+    async verifyEntitiesNameColumnSortable(companyId: number = 1112) {
+        await test.step(`Verify Entities Name column sorting for entity #${companyId}`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, 'entities'), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const nameCells = this.page.locator('table tbody tr td:first-child');
+            await nameCells.first().waitFor({ state: 'visible', timeout: 15000 });
+            const rowCount = await nameCells.count();
+            expect(rowCount).toBeGreaterThanOrEqual(2);
+
+            const initialNames = (await nameCells.allInnerTexts()).map(s => s.trim());
+            const nameHeader = this.page.locator('table thead th').first().locator('span, button, [role="button"], div').first();
+
+            await nameHeader.click({ force: true });
+            await expect.poll(
+                async () => (await nameCells.allInnerTexts()).map(s => s.trim()).join('|'),
+                { timeout: 10000 }
+            ).not.toBe(initialNames.join('|'));
+
+            const sortedOnceNames = (await nameCells.allInnerTexts()).map(s => s.trim());
+            expect(sortedOnceNames[0]).not.toBe(initialNames[0]);
+
+            // Click again to toggle back to opposite sort direction
+            await nameHeader.click({ force: true });
+            await expect.poll(
+                async () => (await nameCells.allInnerTexts()).map(s => s.trim()).join('|'),
+                { timeout: 10000 }
+            ).not.toBe(sortedOnceNames.join('|'));
+        });
+    }
+
+    /**
+     * Verifies the Consumptions summary section appears inside the DETAILS tab on Organization settings (OVAC-4910).
+     */
+    async verifyConsumptionsSectionInDetailsTab(companyId: number = 1112) {
+        await test.step(`Verify Consumptions section in Details tab for entity #${companyId}`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/settings`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const detailsTab = this.page.locator('[role="tab"], button').filter({ hasText: /^DETAILS$|^DETALLES$/i }).first();
+            await expect(detailsTab).toBeVisible({ timeout: 10000 });
+
+            await expect(this.page.getByText(/^Consumptions$|^Consumos$/i).first()).toBeVisible({ timeout: 10000 });
+            await expect(this.page.getByText(/^SMS$/i).first()).toBeVisible({ timeout: 5000 });
+            await expect(this.page.getByText(/Uanataca/i).first()).toBeVisible({ timeout: 5000 });
+            await expect(this.page.getByText(/Autofirma/i).first()).toBeVisible({ timeout: 5000 });
+            await expect(this.page.getByText(/Biometry|Biometría/i).first()).toBeVisible({ timeout: 5000 });
+            await expect(this.page.getByText(/^ROLES$/i).first()).toBeVisible({ timeout: 5000 });
+        });
+    }
 }

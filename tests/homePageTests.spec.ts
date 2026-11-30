@@ -159,6 +159,32 @@ f.test.describe('HomePage - User Profile Tests', () => {
     await expect(page).toHaveURL(/\/(professionalActivity|activity)/i, { timeout: 15000 });
     await expect(page.getByText(/TOTAL APPOINTMENTS|MY PERFORMANCE|MY BADGES/i).first()).toBeVisible({ timeout: 15000 });
   });
+
+  f.test('On the Appointments/Process/Procedures/Templates/Institutions/Users page, the help symbol is visible and opens help guide @OVAC-5399 @regression', async ({ homePage, page }) => {
+    f.test.slow();
+    const routes = [
+      'appointments/one_on_one',
+      'managements',
+      'procedures',
+      'drafts/templates',
+      'entities',
+      'users',
+    ];
+
+    for (const route of routes) {
+      await page.goto(resolveCompanyUrl(1112, route), { waitUntil: 'domcontentloaded' });
+      await homePage.dismissToastOrModal();
+
+      const helpBtn = page.locator('button[aria-label="Help"], button[aria-label="Ayuda"], button:has(.ri-question-line)').first();
+      await expect(helpBtn).toBeVisible({ timeout: 15000 });
+      await helpBtn.click({ force: true });
+
+      const helpDialog = page.locator('[role="dialog"]').filter({ hasText: /Help|Ayuda/i }).last();
+      await expect(helpDialog).toBeVisible({ timeout: 10000 });
+      await page.keyboard.press('Escape');
+      await expect(helpDialog).toBeHidden({ timeout: 5000 }).catch(() => {});
+    }
+  });
 });
 
 

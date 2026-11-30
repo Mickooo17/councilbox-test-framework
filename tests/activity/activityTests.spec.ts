@@ -391,4 +391,10 @@ test.describe('Activity & Dashboard Tests', () => {
         await activityPage.navigateToDashboardCouncils();
         await activityPage.verifyInPersonAppointmentsTabData();
     });
+
+    test('The user can export a file containing appointments (process) from the Activity page @OVAC-5396 @regression', async ({ activityPage }) => {
+        // 1-5. Navigate to Activity -> Processes tab and export CSV file
+        const downloadedName = await activityPage.exportProcessesCsvFromActivity(1112);
+        expect(downloadedName).toMatch(/\.csv$/i);
+    });
 });

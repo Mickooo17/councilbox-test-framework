@@ -970,4 +970,30 @@ test.describe('Procedures - Consents & Validation Tests', () => {
     test("The user is not able to 'Add consent' without populating Title field @OVAC-5124 @regression", async ({ proceduresPage }) => {
         await proceduresPage.verifyConsentRequiresTitle();
     });
+
+    test("The user is able to Add attachment in 'Add consent' form - Consents tab @OVAC-5126 @regression", async ({ proceduresPage }, testInfo) => {
+        const fs = await import('fs');
+        const pdfPath = testInfo.outputPath('consent-attachment.pdf');
+        fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+        await proceduresPage.addConsentWithAttachment(
+            `Consent With File ${Date.now()}`,
+            'Consent attachment description',
+            pdfPath,
+            'consent-attachment'
+        );
+    });
+
+    test('The user is able to delete already added document - Documentation tab @OVAC-5144 @regression', async ({ proceduresPage }, testInfo) => {
+        const fs = await import('fs');
+        const txtPath = testInfo.outputPath('doc-to-delete.txt');
+        fs.writeFileSync(txtPath, 'Temporary documentation attachment for deletion check');
+
+        await proceduresPage.verifyDeleteUploadedDocumentInDocumentationDrawer(
+            createdProcedureId!,
+            `Doc Delete Folder ${Date.now()}`,
+            txtPath,
+            'doc-to-delete'
+        );
+    });
 });

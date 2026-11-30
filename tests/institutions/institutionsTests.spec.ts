@@ -368,3 +368,29 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
         await institutionsPage.verifyTranslationsSectionInAppearance(1112);
     });
 });
+
+f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', () => {
+    f.test.beforeEach(async ({ homePage }) => {
+        await homePage.validateHomePageIsOpened();
+    });
+
+    f.test('User is not able to Add entity without populating required fields - Entities section @OVAC-5267 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyAddEntityRequiredFieldsValidation(1112);
+    });
+
+    f.test('The organisation or entity page shows the licenses tab @OVAC-5395 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyLicensesTabVisible(1112);
+    });
+
+    f.test('For an organisation or entity, the user can enable or disable licenses @OVAC-5393 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyToggleLicenseEnableDisable(1112);
+    });
+
+    f.test('[Institutions] Verify that "Name" column is sortable @OVAC-5028 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyEntitiesNameColumnSortable(1112);
+    });
+
+    f.test('The "Consumptions" section is presented within the "Details" tab on the institutions page @OVAC-4910 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyConsumptionsSectionInDetailsTab(1112);
+    });
+});
