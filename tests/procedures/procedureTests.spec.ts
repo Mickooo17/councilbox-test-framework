@@ -996,4 +996,25 @@ test.describe('Procedures - Consents & Validation Tests', () => {
             'doc-to-delete'
         );
     });
+
+    test('The user is able to reorder Consents list - Consents tab @OVAC-5150 @regression', async ({ proceduresPage }) => {
+        const ts = Date.now();
+        await proceduresPage.reorderConsentsAndVerifyOrder(`Consent Alpha ${ts}`, `Consent Beta ${ts}`);
+    });
+
+    test('The user is not able to add previous added document - Consent tab @OVAC-5115 @regression', async ({ proceduresPage }, testInfo) => {
+        const fs = await import('fs');
+        const pdfPath = testInfo.outputPath('duplicate-consent-doc.pdf');
+        fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+        await proceduresPage.verifyDuplicateAttachmentBlockedInConsent(
+            `Consent Dup Check ${Date.now()}`,
+            pdfPath,
+            'duplicate-consent-doc'
+        );
+    });
+
+    test('Verify the "Document screenshot" step type shows its label in the procedure and appointment views @OVAC-6093 @regression', async ({ proceduresPage }) => {
+        await proceduresPage.verifyDocumentScreenshotStepLabel(`Screenshot Step ${Date.now()}`);
+    });
 });

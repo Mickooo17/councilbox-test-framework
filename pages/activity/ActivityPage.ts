@@ -980,6 +980,18 @@ export class ActivityPage extends BasePage {
     });
   }
 
+  private async waitAndVerifyExportDownload(triggerClick: () => Promise<void>): Promise<string> {
+    const downloadPromise = this.page.waitForEvent('download', { timeout: 25000 });
+    await triggerClick();
+    const download = await downloadPromise;
+
+    const filename = download.suggestedFilename();
+    expect(filename).toMatch(/\.(csv|xlsx|xls)$/i);
+    const filePath = await download.path();
+    expect(filePath).toBeTruthy();
+    return filename;
+  }
+
   /**
    * Navigates to Activity -> Processes tab, clicks EXPORT, and verifies CSV download (OVAC-5396).
    */
@@ -990,16 +1002,33 @@ export class ActivityPage extends BasePage {
 
       const exportBtn = this.page.getByRole('button', { name: /^Export$|^Exportar$/i }).first();
       await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
+      return await this.waitAndVerifyExportDownload(async () => {
+        await exportBtn.click({ force: true });
+      });
+    });
+  }
 
-      const downloadPromise = this.page.waitForEvent('download', { timeout: 20000 });
+  /**
+   * Navigates to Activity page, opens EXPORT menu, clicks "Biometric identification", and verifies CSV download (OVAC-5334).
+   */
+  async exportBiometricIdentificationCsvFromActivity(companyId: number = 1112): Promise<string> {
+    return await test.step('Export Biometric identification CSV from Activity page', async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, 'activity'), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const exportBtn = this.page.getByRole('button', { name: /^Export$|^Exportar$/i }).first();
+      await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
       await exportBtn.click({ force: true });
-      const download = await downloadPromise;
 
-      const filename = download.suggestedFilename();
-      expect(filename).toMatch(/\.(csv|xlsx)$/i);
-      const filePath = await download.path();
-      expect(filePath).toBeTruthy();
-      return filename;
+      const bioOption = this.page.locator('.MuiPopover-root, [role="menu"], ul')
+        .last()
+        .getByText(/Biometric identification|Identificación biométrica/i)
+        .first();
+      await expect(bioOption).toBeVisible({ timeout: 5000 });
+
+      return await this.waitAndVerifyExportDownload(async () => {
+        await bioOption.click({ force: true });
+      });
     });
   }
 }

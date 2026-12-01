@@ -1029,4 +1029,39 @@ export class UsersPage extends BasePage {
             await expect(saveBtn).toBeVisible({ timeout: 10000 });
         });
     }
+
+    /**
+     * Modifies an existing user's role on the User Details page, saves, and verifies persistence after reload (OVAC-5511).
+     */
+    async modifyUserRoleAndVerify(userSearchToken: string, userRowDisplayName: string, targetRolePattern: RegExp) {
+        await test.step(`Modify role for user "${userRowDisplayName}" and verify persistence`, async () => {
+            await this.searchUser(userSearchToken);
+            await this.clickUserRow(userRowDisplayName);
+            await this.dismissModal();
+            await expect(this.page).toHaveURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
+
+            await this.page.locator('.slide-in button').first().click({ force: true }).catch(() => {});
+            const roleCombo = this.page.locator('#user-form-role').or(this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })).first();
+            await roleCombo.waitFor({ state: 'visible', timeout: 10000 });
+            await roleCombo.scrollIntoViewIfNeeded();
+            await roleCombo.locator('..').click();
+            await this.page.waitForTimeout(400);
+
+            const roleOption = this.page.locator('[role="listbox"] [role="option"], [role="option"], .cbx-selectInput-option, li, [role="menuitem"]')
+                .filter({ hasText: targetRolePattern })
+                .first();
+            await expect(roleOption).toBeVisible({ timeout: 5000 });
+            await roleOption.click({ force: true });
+            await this.page.waitForTimeout(300);
+
+            const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+            await expect(saveBtn).toBeEnabled({ timeout: 5000 });
+            await saveBtn.click({ force: true });
+            await this.page.waitForTimeout(1500);
+
+            await this.page.reload({ waitUntil: 'networkidle' });
+            await this.dismissModal();
+            await expect(this.page.locator('#user-form-role').or(this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })).first()).toHaveValue(targetRolePattern, { timeout: 10000 });
+        });
+    }
 }

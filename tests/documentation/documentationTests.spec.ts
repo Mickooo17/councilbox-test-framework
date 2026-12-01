@@ -155,4 +155,21 @@ f.test.describe('Documentation - Folder Management Tests', () => {
             }
         }
     });
+
+    f.test('The user is able to edit the document by clicking on the Edit link - Documentation @OVAC-5125 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const fileName = `DocEditOrig_${ts}.txt`;
+        const updatedTitle = `DocEditUpdated_${ts}`;
+
+        await documentationPage.uploadDocument(fileName, `Content ${ts}`);
+        await documentationPage.verifyUploadSuccessAlert();
+
+        try {
+            await documentationPage.editDocumentName(fileName, updatedTitle);
+        } finally {
+            const extUpdated = `${updatedTitle}.txt`;
+            const renamedVisible = await documentationPage.page.locator('#CardsContainerBody').getByText(updatedTitle).isVisible().catch(() => false);
+            await documentationPage.deleteDocument(renamedVisible ? extUpdated : fileName).catch(() => {});
+        }
+    });
 });

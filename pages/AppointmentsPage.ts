@@ -1936,55 +1936,59 @@ export class AppointmentsPage extends BasePage {
     });
   }
 
+  private async advanceNewAppointmentWizardToStep3(procedureTitle: string) {
+    const drawer = await this.openNewAppointmentDrawer();
+
+    // Step 1: Select procedure
+    const addProc = drawer.getByText(/Add procedure|Añadir trámite/i).first();
+    await addProc.waitFor({ state: 'visible', timeout: 5000 });
+    await addProc.evaluate(el => (el as HTMLElement).click());
+    await this.page.waitForTimeout(800);
+
+    const procModal = this.page.locator('.MuiDialog-root, [role="dialog"]').filter({ has: this.page.locator('table') }).first();
+    await procModal.waitFor({ state: 'visible', timeout: 5000 });
+    const procSearch = procModal.getByPlaceholder(/Search for procedures|Buscar/i);
+    if (await procSearch.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await procSearch.fill(procedureTitle);
+      await this.page.waitForTimeout(800);
+    }
+    const firstRow = procModal.locator('table tbody tr').first();
+    await firstRow.waitFor({ state: 'visible', timeout: 5000 });
+    await firstRow.locator('input[type="checkbox"]').first().evaluate(el => (el as HTMLElement).click());
+    await procModal.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
+    await this.page.waitForTimeout(800);
+
+    const continueStep1 = drawer.getByRole('button', { name: /Continue|Continuar/i }).first();
+    if (await continueStep1.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await continueStep1.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(800);
+    }
+
+    // Step 2: Select first available day AND first available time slot
+    const enabledDay = drawer.locator('button:not([disabled])').filter({ hasText: /^\d{1,2}$/ }).first();
+    if (await enabledDay.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await enabledDay.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(800);
+    }
+    const timeSlot = drawer.locator('button:not([disabled])').filter({ hasText: /\d{1,2}:\d{2}\s*-/ }).first();
+    if (await timeSlot.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await timeSlot.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(500);
+    }
+    await drawer.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
+    await this.page.waitForTimeout(1000);
+
+    const nameInput = drawer.locator('#appointment-kiosk-participant-name').or(drawer.getByRole('textbox', { name: /^Name|^Nombre/i })).first();
+    await nameInput.waitFor({ state: 'visible', timeout: 10000 });
+    return { drawer, nameInput };
+  }
+
   /**
    * Attempts to advance from Step 3 (Personal details / Add participant) without populating required fields and verifies errors (OVAC-5260).
    */
   async verifyAddParticipantRequiredFieldsValidation(procedureTitle: string = 'Prueba iñaki') {
     await test.step('Verify participant required fields validation in Appointment creation Step 3', async () => {
-      const drawer = await this.openNewAppointmentDrawer();
-
-      // Step 1: Select procedure
-      const addProc = drawer.getByText(/Add procedure|Añadir trámite/i).first();
-      await addProc.waitFor({ state: 'visible', timeout: 5000 });
-      await addProc.evaluate(el => (el as HTMLElement).click());
-      await this.page.waitForTimeout(800);
-
-      const procModal = this.page.locator('.MuiDialog-root, [role="dialog"]').filter({ has: this.page.locator('table') }).first();
-      await procModal.waitFor({ state: 'visible', timeout: 5000 });
-      const procSearch = procModal.getByPlaceholder(/Search for procedures|Buscar/i);
-      if (await procSearch.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await procSearch.fill(procedureTitle);
-        await this.page.waitForTimeout(800);
-      }
-      const firstRow = procModal.locator('table tbody tr').first();
-      await firstRow.waitFor({ state: 'visible', timeout: 5000 });
-      await firstRow.locator('input[type="checkbox"]').first().evaluate(el => (el as HTMLElement).click());
-      await procModal.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
-      await this.page.waitForTimeout(800);
-
-      const continueStep1 = drawer.getByRole('button', { name: /Continue|Continuar/i }).first();
-      if (await continueStep1.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await continueStep1.evaluate(el => (el as HTMLElement).click());
-        await this.page.waitForTimeout(800);
-      }
-
-      // Step 2: Select first available day AND first available time slot (e.g., "11:00 - 11:15")
-      const enabledDay = drawer.locator('button:not([disabled])').filter({ hasText: /^\d{1,2}$/ }).first();
-      if (await enabledDay.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await enabledDay.evaluate(el => (el as HTMLElement).click());
-        await this.page.waitForTimeout(800);
-      }
-      const timeSlot = drawer.locator('button:not([disabled])').filter({ hasText: /\d{1,2}:\d{2}\s*-/ }).first();
-      if (await timeSlot.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await timeSlot.evaluate(el => (el as HTMLElement).click());
-        await this.page.waitForTimeout(500);
-      }
-      await drawer.getByRole('button', { name: /Continue|Continuar/i }).first().evaluate(el => (el as HTMLElement).click());
-      await this.page.waitForTimeout(1000);
-
-      // Step 3 (Personal details): Ensure required participant fields are visible, click Continue/Save empty
-      const nameInput = drawer.locator('#appointment-kiosk-participant-name').or(drawer.getByRole('textbox', { name: /^Name|^Nombre/i })).first();
-      await nameInput.waitFor({ state: 'visible', timeout: 10000 });
+      const { drawer, nameInput } = await this.advanceNewAppointmentWizardToStep3(procedureTitle);
       await nameInput.fill('');
 
       const submitBtn = drawer.getByRole('button', { name: /Save|Continue|Guardar|Continuar/i }).first();
@@ -1998,6 +2002,140 @@ export class AppointmentsPage extends BasePage {
       await expect(nameInput).toBeVisible();
 
       await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
+    });
+  }
+
+  /**
+   * Attempts to submit participant with invalid Telephone number on Step 3 and verifies phone validation error (OVAC-5259).
+   */
+  async verifyAddParticipantInvalidPhoneValidation(procedureTitle: string = 'Prueba iñaki') {
+    await test.step('Verify invalid Telephone number validation in Step 3', async () => {
+      const { drawer, nameInput } = await this.advanceNewAppointmentWizardToStep3(procedureTitle);
+
+      await nameInput.fill('PhoneTest');
+      const surnameInput = drawer.getByRole('textbox', { name: /Surnames|Surname|Apellidos/i }).first();
+      if (await surnameInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await surnameInput.fill('Validator');
+      }
+      const emailInput = drawer.locator('input[type="email"], input[name*="email" i]').or(drawer.getByRole('textbox', { name: /Email|Correo/i })).first();
+      if (await emailInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await emailInput.fill(`phone.invalid.${Date.now()}@councilbox.com`);
+      }
+
+      const phoneInput = drawer.locator('input[type="tel"], input[name*="phone" i], input[id*="phone" i]')
+        .or(drawer.getByRole('textbox', { name: /Phone|Telephone|Móvil|Teléfono/i }))
+        .first();
+      await phoneInput.waitFor({ state: 'visible', timeout: 5000 });
+      await phoneInput.fill('abc');
+
+      const submitBtn = drawer.getByRole('button', { name: /Save|Continue|Guardar|Continuar/i }).first();
+      await submitBtn.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(600);
+
+      const phoneError = drawer.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [role="alert"]')
+        .filter({ hasText: /phone|teléfono|format|formato|invalid|inválido|valid|number|número/i })
+        .first();
+      await expect(phoneError).toBeVisible({ timeout: 10000 });
+      await expect(nameInput).toBeVisible();
+
+      await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
+    });
+  }
+
+  /**
+   * Opens Participants drawer for an appointment, edits an existing participant's name, saves, and verifies update (OVAC-5288).
+   */
+  async editParticipantInAppointment(appointmentId: number | string, updatedFirstName: string) {
+    await test.step(`Edit participant on appointment ${appointmentId} to "${updatedFirstName}"`, async () => {
+      await this.dismissToastOrModal();
+      const row = await this.getAppointmentRow(appointmentId);
+      const menuBtn = row.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      await this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Participants$|^Participantes$/i)
+        .first()
+        .click();
+      await this.page.waitForTimeout(800);
+
+      const drawer = this.page.locator('.MuiDrawer-root:visible, [role="dialog"]:visible').first();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      const attendeeMenuBtn = drawer.locator('tbody tr td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await attendeeMenuBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await attendeeMenuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const editOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Edit$|^Editar$/i)
+        .first();
+      await editOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await editOpt.click();
+      await this.page.waitForTimeout(600);
+
+      const editDialog = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const nameInput = editDialog.getByRole('textbox', { name: /^Name$|^Nombre$/i }).first();
+      await nameInput.waitFor({ state: 'visible', timeout: 5000 });
+      await nameInput.clear();
+      await nameInput.fill(updatedFirstName);
+
+      const saveBtn = editDialog.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await this.page.waitForTimeout(1000);
+
+      await expect(drawer).toContainText(new RegExp(updatedFirstName, 'i'), { timeout: 10000 });
+      await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Opens the History/Record drawer from an appointment's 3-dots menu and verifies assignment/audit details (OVAC-5227).
+   */
+  async verifyAppointmentHistoryDrawer(appointmentId: number | string) {
+    await test.step(`Verify Record/History drawer for appointment ${appointmentId}`, async () => {
+      await this.dismissToastOrModal();
+      const row = await this.getAppointmentRow(appointmentId);
+      const menuBtn = row.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const historyOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^History$|^Record$|^Historial$/i)
+        .first();
+      await expect(historyOpt).toBeVisible({ timeout: 5000 });
+      await historyOpt.click();
+      await this.page.waitForTimeout(800);
+
+      const historyDrawer = this.page.locator('.MuiDrawer-root:visible, [role="dialog"]:visible').last();
+      await expect(historyDrawer).toBeVisible({ timeout: 10000 });
+      await expect(historyDrawer).toContainText(/Created|Creada|History|Historial|Assigned|Asignad/i, { timeout: 10000 });
+      await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Verifies "Prepare room" and "Mark as test appointment" are removed from Appointments grid headers and row 3-dots menu (OVAC-5643).
+   */
+  async verifyPrepareRoomAndMarkTestRemovedFromGrid() {
+    await test.step('Verify "Prepare room" and "Mark as test appointment" are absent from Appointments grid and action menu', async () => {
+      await this.dismissToastOrModal();
+      const firstRow = this.tableRows.first();
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+
+      // Ensure grid table headers and cells do not show removed actions
+      await expect(this.appointmentsTable).not.toContainText(/Prepare room|Mark as test appointment|Preparar sala|Marcar como cita de prueba/i);
+
+      // Open row 3-dots action menu, verify real menu loaded, and assert removed options are absent
+      const menuBtn = firstRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const menuPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+      await expect(menuPopover).toBeVisible({ timeout: 5000 });
+      await expect(menuPopover).toContainText(/Participants|Participantes/i);
+      await expect(menuPopover).not.toContainText(/Prepare room|Mark as test appointment|Preparar sala|Marcar como cita de prueba/i);
+      await this.page.keyboard.press('Escape').catch(() => {});
     });
   }
 }

@@ -1501,4 +1501,108 @@ export class ProceduresPage extends BasePage {
             await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
         });
     }
+
+    /**
+     * Reorders two consents on the Consents tab using the Reorder control and verifies the updated order (OVAC-5150).
+     */
+    async reorderConsentsAndVerifyOrder(firstTitle: string, secondTitle: string) {
+        await test.step(`Reorder consents "${firstTitle}" and "${secondTitle}"`, async () => {
+            await this.addInformativeConsent(firstTitle, 'First item description');
+            await this.addInformativeConsent(secondTitle, 'Second item description');
+
+            const cardButtons = this.page.getByRole('button', { name: new RegExp(`${firstTitle}|${secondTitle}`, 'i') });
+            await expect(cardButtons).toHaveCount(2, { timeout: 10000 });
+            await expect(cardButtons.nth(0)).toContainText(firstTitle);
+            await expect(cardButtons.nth(1)).toContainText(secondTitle);
+
+            const reorderBtn = this.page.getByRole('button', { name: /Reorder|Reordenar/i })
+                .or(this.consentsReorderLabel)
+                .first();
+            await reorderBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await reorderBtn.click({ force: true });
+            await this.page.waitForTimeout(600);
+
+            const dialog = this.page.locator('[role="dialog"], .MuiDialog-root').last();
+            if (await dialog.isVisible({ timeout: 3000 }).catch(() => false)) {
+                const firstItem = dialog.getByText(firstTitle).first();
+                const secondItem = dialog.getByText(secondTitle).first();
+                const box1 = await firstItem.boundingBox();
+                const box2 = await secondItem.boundingBox();
+                if (box1 && box2) {
+                    await this.page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+                    await this.page.mouse.down();
+                    await this.page.mouse.move(box1.x + box1.width / 2, box1.y + 4, { steps: 12 });
+                    await this.page.waitForTimeout(200);
+                    await this.page.mouse.up();
+                    await this.page.waitForTimeout(300);
+                } else {
+                    await secondItem.dragTo(firstItem);
+                }
+                await dialog.getByRole('button', { name: /^Save$|^Guardar$/i }).first().click({ force: true });
+            } else {
+                const moveUpBtn = cardButtons.nth(1).locator('button:has(.ri-arrow-up-line), button:has(.ri-arrow-up-s-line)').first();
+                await moveUpBtn.click({ force: true });
+            }
+            await this.page.waitForTimeout(1000);
+
+            await expect(cardButtons.nth(0)).toContainText(secondTitle, { timeout: 10000 });
+            await expect(cardButtons.nth(1)).toContainText(firstTitle, { timeout: 10000 });
+        });
+    }
+
+    /**
+     * Uploads a file inside Add consent -> Attachments, attempts uploading the exact same file again, and verifies duplicate protection (OVAC-5115).
+     */
+    async verifyDuplicateAttachmentBlockedInConsent(title: string, filePath: string, expectedFileToken: string) {
+        await test.step(`Verify duplicate attachment "${expectedFileToken}" cannot be added twice in consent`, async () => {
+            const drawer = await this.openConsentTypeDrawer(/Request acceptance\/rejection|Solicitar aceptación/i);
+            const titleInput = drawer.locator('#agenda-editor-title-input').first();
+            await titleInput.fill(title);
+
+            const attTab = drawer.locator('[role="tab"], .MuiTab-root').filter({ hasText: /Attachment|Adjunt/i }).first();
+            await attTab.click();
+            await this.page.waitForTimeout(500);
+
+            const fileInput = this.page.locator('input[type="file"]').first();
+            await fileInput.setInputFiles(filePath);
+            await expect(drawer.getByText(new RegExp(expectedFileToken, 'i')).first()).toBeVisible({ timeout: 15000 });
+            const initialCount = await drawer.getByText(new RegExp(expectedFileToken, 'i')).count();
+
+            // Attempt second upload of identical file
+            await fileInput.setInputFiles(filePath);
+            await this.page.waitForTimeout(1500);
+
+            const errorToast = this.page.locator('[role="alert"], .Toastify__toast--error, [role="status"]')
+                .filter({ hasText: /already|duplicate|existe|duplicado|error|mismo|same/i })
+                .first();
+            const hasError = await errorToast.isVisible({ timeout: 3000 }).catch(() => false);
+            const finalCount = await drawer.getByText(new RegExp(expectedFileToken, 'i')).count();
+
+            expect(hasError || finalCount === initialCount).toBe(true);
+            await drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first().click({ force: true }).catch(() => {});
+        });
+    }
+
+    /**
+     * Creates a "Document screenshot" consent step and verifies both its title and step type label in procedure view (OVAC-6093).
+     */
+    async verifyDocumentScreenshotStepLabel(title: string) {
+        await test.step(`Create Document screenshot step "${title}" and verify label`, async () => {
+            const drawer = await this.openConsentTypeDrawer(/Document screenshot|Capture.*document|Captura de documento/i);
+            const titleInput = drawer.locator('#agenda-editor-title-input').first();
+            await titleInput.fill(title);
+            await titleInput.press('Tab');
+            await this.page.waitForTimeout(300);
+
+            const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+            await expect(saveBtn).toBeEnabled({ timeout: 5000 });
+            await saveBtn.click();
+            await titleInput.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+            await this.page.waitForTimeout(1000);
+
+            const card = this.page.locator('.MuiAccordion-root').filter({ hasText: title }).first();
+            await expect(card).toBeVisible({ timeout: 15000 });
+            await expect(card).toContainText(/Document screenshot|Captura de documento/i, { timeout: 10000 });
+        });
+    }
 }

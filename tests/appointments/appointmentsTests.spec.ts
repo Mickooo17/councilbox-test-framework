@@ -1183,4 +1183,48 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyAddParticipantRequiredFieldsValidation('Prueba iñaki');
   });
 
+  test('The user is not able to add participant if the Telephone number field is populated with invalid data - Participant tab @OVAC-5259 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.verifyAddParticipantInvalidPhoneValidation('Prueba iñaki');
+  });
+
+  test('The user is able to edit already added participant - Participant tab @OVAC-5288 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.searchAppointment(created.id);
+    await appointmentsPage.editParticipantInAppointment(created.id, `EditedPart${Date.now().toString().slice(-4)}`);
+  });
+
+  test('The user can access the "Record" window to get details regarding appointment assignments @OVAC-5227 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.searchAppointment(created.id);
+    await appointmentsPage.verifyAppointmentHistoryDrawer(created.id);
+  });
+
+  test('Verify that "Prepare room" and "Mark as test appointment" are not displayed on grid anymore @OVAC-5643 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.verifyPrepareRoomAndMarkTestRemovedFromGrid();
+  });
+
 });

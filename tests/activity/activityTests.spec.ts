@@ -397,4 +397,10 @@ test.describe('Activity & Dashboard Tests', () => {
         const downloadedName = await activityPage.exportProcessesCsvFromActivity(1112);
         expect(downloadedName).toMatch(/\.csv$/i);
     });
+
+    test('Verify biometric identification CSV export is available on the Activity tab @OVAC-5334 @regression', async ({ activityPage }) => {
+        // 1-4. Navigate to Activity -> EXPORT -> Biometric identification and verify file download
+        const downloadedName = await activityPage.exportBiometricIdentificationCsvFromActivity(1112);
+        expect(downloadedName).toMatch(/\.csv$/i);
+    });
 });

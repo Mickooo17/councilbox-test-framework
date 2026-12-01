@@ -743,4 +743,18 @@ f.test.describe('Users - Details Page Tests', () => {
         await usersPage.clickUserRow('Ammar Professional');
         await usersPage.verifyUserHeaderScreenInformation('Ammar Professional');
     });
+
+    f.test('The administrator can modify the role of a user @OVAC-5511 @regression', async ({ usersPage, request }) => {
+        const created = await UserApiHelper.createUser(request, {
+            name: 'RoleEdit',
+            surname: `User${Date.now().toString().slice(-4)}`,
+            preferredLanguage: 'en',
+        });
+
+        try {
+            await usersPage.modifyUserRoleAndVerify(created.email, created.fullName, /^Supervisor$/i);
+        } finally {
+            await UserApiHelper.deleteUser(request, created.id).catch(() => {});
+        }
+    });
 });
