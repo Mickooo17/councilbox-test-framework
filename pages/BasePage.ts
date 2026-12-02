@@ -14,7 +14,7 @@ export class BasePage {
     constructor(public page: Page) {
         this.closeModalButton = page.locator('.MuiButtonBase-root.MuiIconButton-root.closeIcon');
         this.appointmentsButton = page.locator('a[href*="/company/"][href*="appointments"]').or(page.locator('a[href*="/company/"]')).or(page.getByRole('button', { name: /Appointments|Citas/i })).or(page.locator('.ri-calendar-line, [class*="calendar"]').locator('..')).first();
-        this.institutionsButton = page.locator('a[href*="/companies"]').or(page.getByRole('button', { name: /Entities|Institutions|Entidades|Instituciones/i })).first();
+        this.institutionsButton = page.locator('a[href*="/entities"], a[href*="/companies"]').or(page.getByRole('button', { name: /Entities|Institutions|Entidades|Instituciones/i })).first();
         this.templatesButton = page.locator('a[href*="/drafts"]').or(page.getByRole('button', { name: /Templates|Plantillas/i })).first();
         this.proceduresButton = page.locator('a[href*="/procedures"]').or(page.getByRole('button', { name: /Procedures|Procedimientos/i })).first();
         this.documentationButton = page.locator('a[href*="/documentation"]').or(page.locator('#documentation-link')).first();
@@ -97,7 +97,7 @@ export class BasePage {
         await test.step('Navigate to Institutions page', async () => {
             await this.institutionsButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.institutionsButton.click();
-            await this.page.waitForURL(/\/companies/i, { timeout: 10000 }).catch(() => {});
+            await this.page.waitForURL(/\/(companies|entities)/i, { timeout: 10000 }).catch(() => {});
             await this.page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
             await this.page.waitForTimeout(500);
         });

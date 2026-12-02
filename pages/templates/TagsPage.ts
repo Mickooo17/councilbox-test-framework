@@ -48,7 +48,7 @@ export class TagsPage extends BasePage {
             .or(page.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]'))
             .first();
         this.tableBody = page.locator('tbody');
-        this.alertMessage = page.getByRole('alert');
+        this.alertMessage = page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
         this.deleteButton = page.getByRole('button', { name: /Delete|Eliminar/i })
             .or(page.locator('[role="menuitem"]').filter({ hasText: /Delete|Eliminar/i }))
             .first();

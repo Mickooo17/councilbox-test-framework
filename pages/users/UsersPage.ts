@@ -41,7 +41,9 @@ export class UsersPage extends BasePage {
             .or(page.getByRole('combobox', { name: /Language|Idioma/i }))
             .or(page.locator('.cbx-inputText-renderValue-container').filter({ hasText: /Language|Idioma/i }).locator('input'))
             .first();
-        this.continueButton = page.getByRole('button', { name: /Continue|Continuar/i }).first();
+        this.continueButton = page.locator('#panel-confirm-button-accept, #user-form-continue')
+            .or(page.getByRole('button', { name: /Continue|Continuar/i }))
+            .first();
         this.addButton = page.locator('.cbx-drawerPanel-container, .MuiDrawer-root, form, .MuiDialog-root').getByRole('button', { name: /^Add$|^Añadir$|^Guardar$/i }).or(page.getByRole('button', { name: /^Add$|^Añadir$|^Guardar$/i })).first();
         this.searchInput = page.locator('#search-users-input').or(page.getByRole('textbox', { name: /Search/i })).or(page.locator('input[placeholder*="Search" i]')).or(page.locator('input[placeholder*="Buscar" i]')).first();
         this.backButton = page.getByRole('button', { name: /Back|Volver|Atrás|Close drawer panel/i })
@@ -150,7 +152,7 @@ export class UsersPage extends BasePage {
             const roleCombo = drawer.locator('.cbx-inputText-renderValue-container, .cbx-selectInput-container, [role="combobox"]')
                 .filter({ hasText: /Role|Rol|Administrator|Entity administrator|Administrador/i })
                 .or(drawer.getByRole('combobox', { name: /Role|Rol/i }))
-                .or(drawer.locator('.cbx-inputText-container').filter({ hasText: /Role|Rol/i }).locator('input, [role="combobox"]'))
+                .or(drawer.locator('.cbx-inputText-allContainer, .cbx-inputText-container').filter({ hasText: /Role|Rol/i }).locator('input, [role="combobox"]'))
                 .first();
             await roleCombo.waitFor({ state: 'visible', timeout: 10000 });
             await roleCombo.click();
@@ -193,16 +195,20 @@ export class UsersPage extends BasePage {
         });
     }
 
+    private get toastAlert(): Locator {
+        return this.page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
+    }
+
     async submitUserForm() {
         await test.step('Submit user form (Continue → Add)', async () => {
-            const popover = this.page.locator('.MuiPopover-root, .MuiMenu-root');
-            if (await popover.isVisible({ timeout: 500 }).catch(() => false)) {
+            const popover = this.page.locator('.MuiPopover-root, .MuiMenu-root, .cbx-selectInput-backdrop');
+            if (await popover.first().isVisible({ timeout: 500 }).catch(() => false)) {
                 await this.page.keyboard.press('Escape').catch(() => {});
-                await popover.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+                await popover.first().waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
             }
             await this.page.waitForTimeout(300);
 
-            await this.continueButton.waitFor({ state: 'visible', timeout: 5000 });
+            await this.continueButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.continueButton.click();
 
             // Wait for step 2 to appear
@@ -213,7 +219,7 @@ export class UsersPage extends BasePage {
 
     async verifyUserCreatedAlert() {
         await test.step('Verify user created success alert', async () => {
-            await expect(this.page.getByRole('alert')).toContainText(MESSAGES.USER_CREATED, { timeout: 10000 });
+            await expect(this.toastAlert).toContainText(MESSAGES.USER_CREATED, { timeout: 10000 });
         });
     }
 
@@ -245,7 +251,7 @@ export class UsersPage extends BasePage {
 
     async verifyUserDeletedAlert() {
         await test.step('Verify user deleted success alert', async () => {
-            await expect(this.page.getByRole('alert')).toContainText(MESSAGES.USER_DELETED, { timeout: 10000 });
+            await expect(this.toastAlert).toContainText(MESSAGES.USER_DELETED, { timeout: 10000 });
         });
     }
 
@@ -361,7 +367,7 @@ export class UsersPage extends BasePage {
 
     async verifyUserEditedAlert() {
         await test.step('Verify user edited success alert', async () => {
-            await expect(this.page.getByRole('alert')).toContainText(MESSAGES.USER_EDITED, { timeout: 10000 });
+            await expect(this.toastAlert).toContainText(MESSAGES.USER_EDITED, { timeout: 10000 });
         });
     }
 
@@ -611,7 +617,10 @@ export class UsersPage extends BasePage {
      */
     async clickAppointmentsTabOnUserDetails() {
         await test.step('Click Appointments tab on user details', async () => {
-            const appointmentsTab = this.page.getByRole('button', { name: /APPOINTMENTS|CITAS/i }).or(this.page.locator('button').filter({ hasText: /APPOINTMENTS|CITAS/i })).first();
+            const appointmentsTab = this.page.locator('[role="tablist"] [role="tab"]')
+                .filter({ hasText: /^Appointments$|^Citas$/i })
+                .or(this.page.getByRole('tab', { name: /Appointments|Citas/i }))
+                .first();
             await appointmentsTab.waitFor({ state: 'visible', timeout: 10000 });
             await appointmentsTab.click();
             await this.page.waitForURL(/\/appointments/i, { timeout: 10000 });
@@ -639,7 +648,10 @@ export class UsersPage extends BasePage {
      */
     async verifyActivityTabDisplayed() {
         await test.step('Verify Activity tab is displayed on user details', async () => {
-            const activityTab = this.page.getByRole('button', { name: /ACTIVITY|ACTIVIDAD/i }).or(this.page.locator('button').filter({ hasText: /ACTIVITY|ACTIVIDAD/i })).first();
+            const activityTab = this.page.locator('[role="tablist"] [role="tab"]')
+                .filter({ hasText: /^Activity$|^Actividad$/i })
+                .or(this.page.getByRole('tab', { name: /Activity|Actividad/i }))
+                .first();
             await expect(activityTab).toBeVisible({ timeout: 10000 });
         });
     }
@@ -649,7 +661,10 @@ export class UsersPage extends BasePage {
      */
     async clickActivityTabOnUserDetails() {
         await test.step('Click Activity tab on user details', async () => {
-            const activityTab = this.page.getByRole('button', { name: /ACTIVITY|ACTIVIDAD/i }).or(this.page.locator('button').filter({ hasText: /ACTIVITY|ACTIVIDAD/i })).first();
+            const activityTab = this.page.locator('[role="tablist"] [role="tab"]')
+                .filter({ hasText: /^Activity$|^Actividad$/i })
+                .or(this.page.getByRole('tab', { name: /Activity|Actividad/i }))
+                .first();
             await activityTab.waitFor({ state: 'visible', timeout: 10000 });
             await activityTab.click();
             await this.page.waitForURL(/\/activity/i, { timeout: 10000 });

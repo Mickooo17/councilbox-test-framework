@@ -567,7 +567,7 @@ export class AppointmentsPage extends BasePage {
       await this.filterByStatus('Canceled');
       await this.page.waitForTimeout(1000);
 
-      const row = this.tableRows.first();
+      const row = this.tableRows.filter({ hasText: /Canceled|Cancelada/i }).first();
       await row.waitFor({ state: 'visible', timeout: 15000 });
 
       // Verify alert icon is hidden / not displayed in canceled rows
@@ -1157,7 +1157,7 @@ export class AppointmentsPage extends BasePage {
   async verifyChangeMeetingOrganizationModal() {
     await test.step('Verify user can open Change the entity modal', async () => {
       await this.dismissToastOrModal();
-      const row = this.tableRows.first();
+      const row = this.tableRows.filter({ hasText: /Confirmed|Confirmada/i }).first();
       await row.waitFor({ state: 'visible', timeout: 10000 });
 
       // Open 3-dots actions menu
@@ -1304,7 +1304,7 @@ export class AppointmentsPage extends BasePage {
   async verifyCancelActionInProcessActionsMenu() {
     await test.step('Verify "Cancel" action availability in process actions menu', async () => {
       await this.dismissToastOrModal();
-      const row = this.tableRows.first();
+      const row = this.tableRows.filter({ hasText: /Confirmed|Confirmada/i }).first();
       await row.waitFor({ state: 'visible', timeout: 10000 });
 
       // Open 3-dots actions menu
@@ -1313,8 +1313,10 @@ export class AppointmentsPage extends BasePage {
       await menuBtn.click();
       await this.page.waitForTimeout(500);
 
-      // Verify "Cancel the appointment" option is available in the menu
-      const cancelItem = this.page.getByRole('button', { name: /Cancel the appointment|Cancelar cita|Cancel/i }).first();
+      // Verify "Cancel the appointment" / "Cancel the process" option is available in the menu
+      const cancelItem = this.page.getByRole('button', { name: /Cancel the appointment|Cancel the process|Cancelar cita|Cancelar proceso|Cancel/i })
+        .or(this.page.locator('.MuiPopover-root:visible [role="menuitem"], .MuiPopover-root:visible li').filter({ hasText: /Cancel the appointment|Cancel the process|Cancelar cita|Cancelar proceso/i }))
+        .first();
       await expect(cancelItem).toBeVisible({ timeout: 10000 });
 
       // Click to verify Cancel appointment modal opens
@@ -1447,11 +1449,14 @@ export class AppointmentsPage extends BasePage {
         await this.page.waitForTimeout(1000);
       }
 
-      // Click on Available documents if visible
+      // Expand "Available documents" accordion if collapsed
       const availDocsBtn = docsModal.getByRole('button', { name: /Available documents|Documentos disponibles/i }).first();
       if (await availDocsBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await availDocsBtn.click().catch(() => {});
-        await this.page.waitForTimeout(1000);
+        const expanded = await availDocsBtn.getAttribute('aria-expanded');
+        if (expanded !== 'true') {
+          await availDocsBtn.click().catch(() => {});
+          await this.page.waitForTimeout(800);
+        }
       }
 
       // Upload file
@@ -1459,10 +1464,16 @@ export class AppointmentsPage extends BasePage {
       await fileInput.setInputFiles(filePath);
       await this.page.waitForTimeout(2000);
 
-      // Verify uploaded document is displayed
-      const uploadedFile = docsModal.getByText(/sample_doc|pdf|\.pdf/i).or(
-        docsModal.locator('.ri-file-text-line, .ri-file-pdf-line, [class*="documentItem"], [class*="file"]')
-      ).first();
+      // Re-check accordion if collapsed after upload
+      if (await availDocsBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+        if ((await availDocsBtn.getAttribute('aria-expanded')) !== 'true') {
+          await availDocsBtn.click().catch(() => {});
+          await this.page.waitForTimeout(800);
+        }
+      }
+
+      // Verify uploaded document is displayed (target visible filename, not hidden pre-existing icons)
+      const uploadedFile = docsModal.getByText(/sample_doc/i).first();
       await expect(uploadedFile).toBeVisible({ timeout: 15000 });
 
       // Close modal

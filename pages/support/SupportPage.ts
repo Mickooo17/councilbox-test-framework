@@ -115,7 +115,8 @@ export class SupportPage extends BasePage {
 
     async verifyMessageSentAlert() {
         await test.step('Verify support message sent success alert', async () => {
-            await expect(this.page.getByRole('alert')).toContainText(MESSAGES.SUPPORT_MESSAGE_SENT, { timeout: 10000 });
+            const toast = this.page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
+            await expect(toast).toContainText(MESSAGES.SUPPORT_MESSAGE_SENT, { timeout: 10000 });
         });
     }
 

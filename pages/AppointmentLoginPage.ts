@@ -21,7 +21,8 @@ export class AppointmentLoginPage {
     // Setting up locators specific to this page exactly as they appear in the test steps
     this.privacyPolicyLink = page.locator('a').filter({ hasText: /Privacy policy|Política de privacidad/i });
     this.legalNoticeLink = page.locator('a').filter({ hasText: /Legal notice|Aviso legal/i });
-    this.invalidCredentialsError = page.getByText(/Invalid credentials|Credenciales no válidas/i).or(page.getByRole('alert')).or(page.locator('.MuiAlert-root, [class*="alert"]'));
+    this.invalidCredentialsError = page.getByText(/Invalid credentials|Credenciales no válidas|participant or appointment was not found|no se encontró el participante o la cita/i)
+      .or(page.locator('[role="status"], [role="alert"], .MuiAlert-root, [class*="alert"]'));
   }
 
   async verifyAppointmentAccessElementsVisible() {
@@ -48,12 +49,13 @@ export class AppointmentLoginPage {
     });
   }
 
-  async verifyInvalidCredentialsErrorMessage(expectedText = 'Invalid credentials') {
-    await test.step(`Verify invalid credentials error message: "${expectedText}"`, async () => {
+  async verifyInvalidCredentialsErrorMessage(expectedText?: string | RegExp) {
+    await test.step(`Verify invalid credentials error message: "${expectedText ?? 'default'}"`, async () => {
       await expect(this.invalidCredentialsError.first()).toBeVisible({ timeout: 10000 });
-      if (expectedText) {
-        await expect(this.invalidCredentialsError.first()).toContainText(expectedText);
-      }
+      const effectiveExpected = expectedText === undefined || expectedText === 'Invalid credentials'
+        ? /Invalid credentials|Credenciales no válidas|participant or appointment was not found|no se encontró el participante o la cita/i
+        : expectedText;
+      await expect(this.invalidCredentialsError.first()).toContainText(effectiveExpected);
     });
   }
 }

@@ -41,7 +41,7 @@ export class TemplatesPage extends BasePage {
             .or(page.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]'))
             .first();
         this.tableBody = page.locator('tbody');
-        this.alertMessage = page.getByRole('alert');
+        this.alertMessage = page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
         this.deleteButton = page.getByRole('button', { name: /Delete|Eliminar/i })
             .or(page.locator('[role="menuitem"]').filter({ hasText: /Delete|Eliminar/i }))
             .first();
@@ -184,12 +184,14 @@ export class TemplatesPage extends BasePage {
      */
     async clickNextPaginationPage() {
         await test.step('Click next pagination page', async () => {
+            await this.dismissToastOrModal();
             const nextButton = this.page.getByRole('button', { name: /siguiente|next/i })
                 .or(this.page.getByRole('button', { name: '2' }))
                 .or(this.page.locator('nav button:last-child'))
                 .first();
             await nextButton.waitFor({ state: 'visible', timeout: 10000 });
-            await nextButton.click();
+            await nextButton.scrollIntoViewIfNeeded();
+            await nextButton.click({ force: true });
             await this.page.waitForTimeout(1000);
         });
     }

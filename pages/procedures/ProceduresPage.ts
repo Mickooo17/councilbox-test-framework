@@ -88,7 +88,7 @@ export class ProceduresPage extends BasePage {
         this.addProcedureButton = page.locator('#add-procedure-button, .MuiFab-root, button[aria-label="Add procedure"]').or(page.getByRole('button', { name: /Add procedure|Nueva|Nuevo|\+/i })).first();
         this.videoAppointmentOption = page.locator('#council_type_videocall').or(page.getByText('Live procedure via')).first();
         this.procedureNameInput = page.locator('#procedure-name-input').or(page.getByPlaceholder(/Name of the procedure/i)).first();
-        this.procedureDescriptionEditor = page.locator('.ql-editor').first();
+        this.procedureDescriptionEditor = page.locator('#procedure-intro-input, .cbx-richTextInput-editor, .ql-editor').first();
         this.continueButton = page.locator('#procedure-editor-next').or(page.getByRole('button', { name: /Continue|Continuar/i })).first();
         this.previousButton = page.locator('#procedure-editor-prev').or(page.getByRole('button', { name: /Previous|Anterior/i })).first();
         this.documentationTab = page.locator('[role="tab"], .MuiTab-root, button, p, div').filter({ hasText: /^Documentation$|^Documentación$/i }).first();
@@ -165,6 +165,30 @@ export class ProceduresPage extends BasePage {
     }
 
     /**
+     * Switches /procedures from default Card View to Table (List) View when needed.
+     */
+    async ensureTableView() {
+        await test.step('Ensure Procedures list is in Table View', async () => {
+            await this.dismissToastOrModal();
+            const hasTableRow = await this.tableBody.locator('tr').first().isVisible({ timeout: 3000 }).catch(() => false);
+            if (!hasTableRow) {
+                const viewToggleBtn = this.page.locator('button[aria-label*="List view" i], button[aria-label*="Vista de lista" i], button[aria-label*="view" i], button[aria-label*="vista" i]')
+                    .filter({ hasNotText: /Details|Entities/i })
+                    .first();
+                if (await viewToggleBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+                    await viewToggleBtn.click();
+                    await this.tableBody.locator('tr').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
+                }
+            }
+        });
+    }
+
+    override async navigateToProcedures() {
+        await super.navigateToProcedures();
+        await this.ensureTableView();
+    }
+
+    /**
      * Creates a procedure via API using GraphQL mutation
      */
     async createProcedureViaApi(requestContext: APIRequestContext, options?: CreateProcedureApiOptions): Promise<CreatedProcedureData> {
@@ -226,7 +250,7 @@ export class ProceduresPage extends BasePage {
             await titleInput.waitFor({ state: 'visible', timeout: 15000 });
             await titleInput.fill(title);
 
-            const descEditor = this.page.locator('.ql-editor').first();
+            const descEditor = this.page.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
             await descEditor.waitFor({ state: 'visible', timeout: 15000 });
             await descEditor.fill(description);
 
@@ -519,18 +543,39 @@ export class ProceduresPage extends BasePage {
             await this.page.waitForTimeout(1500);
 
             // Select document from OVAC storage drawer
-            const docElement = this.page.locator(`img[alt="${docName}"], [alt*="${docName}" i]`).or(
-                this.page.getByText(docName)
+            const drawer = this.page.locator('[role="dialog"]:visible, .cbx-drawerPanel-container:visible').last();
+            const docElement = drawer.locator(`img[alt="${docName}"], [alt*="${docName}" i]`).or(
+                drawer.getByText(docName)
             ).first();
 
             let selectedDocName = docName;
+            if (!await docElement.isVisible({ timeout: 3000 }).catch(() => false)) {
+                const drawerSearch = drawer.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]').first();
+                if (await drawerSearch.isVisible({ timeout: 2000 }).catch(() => false)) {
+                    await drawerSearch.fill(docName);
+                    await this.page.waitForTimeout(1000);
+                }
+            }
             if (await docElement.isVisible({ timeout: 5000 }).catch(() => false)) {
                 await docElement.evaluate((el) => (el as HTMLElement).click());
             } else {
-                const firstCard = this.page.locator('.cbx-drawerPanel-container').last().locator('.MuiCard-root').filter({ hasNot: this.page.locator('[alt*="logo" i]') }).first();
-                await firstCard.waitFor({ state: 'visible', timeout: 10000 });
-                await firstCard.evaluate((el) => (el as HTMLElement).click());
-                const text = await firstCard.innerText();
+                const drawerSearch = drawer.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]').first();
+                if (await drawerSearch.isVisible({ timeout: 1000 }).catch(() => false)) {
+                    await drawerSearch.fill('');
+                    await this.page.waitForTimeout(800);
+                }
+                const fileCard = drawer.locator('.MuiCard-root')
+                    .filter({ has: this.page.locator('.ri-file-pdf-line, .ri-file-pdf-fill, .ri-file-text-line, .ri-file-line') })
+                    .first();
+                const pdfOrDocCard = drawer.locator('.MuiCard-root')
+                    .filter({ hasText: /\bPDF\b|\.pdf|\bDOC\b|\.docx?/i })
+                    .first();
+                const fallbackCard = (await pdfOrDocCard.count()) > 0
+                    ? pdfOrDocCard
+                    : ((await fileCard.count()) > 0 ? fileCard : drawer.locator('.MuiCard-root').filter({ hasNot: this.page.locator('[alt*="logo" i]') }).first());
+                await fallbackCard.waitFor({ state: 'visible', timeout: 10000 });
+                await fallbackCard.evaluate((el) => (el as HTMLElement).click());
+                const text = await fallbackCard.innerText();
                 selectedDocName = text.split('\n')[0]?.trim() || '';
             }
 
@@ -904,7 +949,7 @@ export class ProceduresPage extends BasePage {
 
     async verifyDeleteSuccessAlert() {
         await test.step('Verify procedure deleted success alert', async () => {
-            const alert = this.page.getByRole('alert');
+            const alert = this.page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
             await expect(alert).toContainText(MESSAGES.PROCEDURE_DELETED, { timeout: 10000 });
         });
     }
@@ -1019,7 +1064,7 @@ export class ProceduresPage extends BasePage {
                 const row = this.tableBody.locator('tr').first();
                 await row.click();
                 await this.page.waitForTimeout(1000);
-                const insideProfTab = this.page.locator('button, [role="tab"], .MuiTab-root, .cbx-Tab, navigation button, nav button')
+                const insideProfTab = this.page.locator('button:visible, [role="tab"]:visible, .MuiTab-root:visible, .cbx-Tab:visible, navigation button:visible, nav button:visible')
                     .filter({ hasText: /Professionals|Profesionales|Entities|Entidades/i }).first();
                 await expect(insideProfTab).toBeVisible({ timeout: 10000 });
             }
@@ -1290,7 +1335,7 @@ export class ProceduresPage extends BasePage {
             const titleInput = drawer.locator('#agenda-editor-title-input').first();
             await titleInput.fill(title);
 
-            const descEditor = drawer.locator('.ql-editor').first();
+            const descEditor = drawer.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
             if (await descEditor.isVisible({ timeout: 3000 }).catch(() => false)) {
                 await descEditor.fill(description);
             }
@@ -1429,7 +1474,7 @@ export class ProceduresPage extends BasePage {
             const titleInput = drawer.locator('#agenda-editor-title-input').first();
             await titleInput.fill(title);
 
-            const descEditor = drawer.locator('.ql-editor').first();
+            const descEditor = drawer.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
             if (await descEditor.isVisible({ timeout: 2000 }).catch(() => false)) {
                 await descEditor.fill(description);
             }

@@ -74,7 +74,7 @@ export class HomePage extends BasePage {
         .first();
       await expect(orgOption).toBeVisible({ timeout: 5000 });
       await orgOption.click();
-      await this.page.waitForURL(/.*\/companies\/edit\/.*/i, { timeout: 15000 });
+      await this.page.waitForURL(/.*\/(companies|entities)\/edit\/.*/i, { timeout: 15000 });
     });
   }
 
@@ -102,7 +102,12 @@ export class HomePage extends BasePage {
       await signOffBtn.click();
       await this.page.waitForURL(/.*(\/login|\/admin)/i, { timeout: 15000 });
       await expect(this.page).toHaveURL(/.*(\/login|\/admin)/i);
-      await expect(this.page.getByRole('heading', { name: /Login/i }).or(this.page.getByRole('button', { name: /Access|Acceder/i })).first()).toBeVisible({ timeout: 10000 });
+      const loginFormIndicator = this.page.getByRole('heading', { name: /Login/i })
+        .or(this.page.getByRole('button', { name: /Access|Acceder/i }))
+        .or(this.page.getByText(/^Login$/i))
+        .or(this.page.locator('button:has-text("ACCESS"), button[type="submit"], #username, input[type="password"]'))
+        .first();
+      await expect(loginFormIndicator).toBeVisible({ timeout: 15000 });
     });
   }
 

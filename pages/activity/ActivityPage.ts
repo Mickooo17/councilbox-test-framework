@@ -370,13 +370,13 @@ export class ActivityPage extends BasePage {
     return await test.step('Select user from Assign dropdown filter', async () => {
       await this.dismissToastOrModal();
       const userContainer = this.page.getByRole('combobox', { name: /Users|Usuarios/i })
-        .or(this.page.locator('.cbx-selectInput-container').filter({ hasText: /Users|Usuarios/i }))
+        .or(this.page.locator('.cbx-selectInput-container, .cbx-inputText-allContainer, .MuiFormControl-root').filter({ hasText: /Users|Usuarios/i }))
         .first();
       await userContainer.waitFor({ state: 'visible', timeout: 10000 });
       await userContainer.click();
       await this.page.waitForTimeout(400);
 
-      const optionsContainer = this.page.locator('[role="listbox"], .cbx-selectInput-options-container-open, ul.cbx-selectInput-options').first();
+      const optionsContainer = this.page.locator('[role="listbox"]:visible, .cbx-selectInput-options-container-open:visible, ul.cbx-selectInput-options:visible, .MuiPopover-root:visible').first();
       if (!(await optionsContainer.isVisible().catch(() => false))) {
         await userContainer.click();
         await this.page.waitForTimeout(400);
@@ -384,8 +384,8 @@ export class ActivityPage extends BasePage {
       await expect(optionsContainer).toBeVisible({ timeout: 5000 });
 
       const targetOption = userText
-        ? optionsContainer.locator('li[role="option"]').filter({ hasText: userText }).first()
-        : optionsContainer.locator('li[role="option"]').nth(1);
+        ? optionsContainer.locator('li[role="option"], [role="option"], li').filter({ hasText: userText }).first()
+        : optionsContainer.locator('li[role="option"], [role="option"]').nth(1);
 
       await targetOption.waitFor({ state: 'visible', timeout: 5000 });
       const selectedText = (await targetOption.innerText()).trim();
@@ -396,8 +396,16 @@ export class ActivityPage extends BasePage {
       await this.page.keyboard.press('Escape');
       await this.page.waitForTimeout(400);
 
-      // Verify user container reflects selected option
-      await expect(this.page.locator('.cbx-selectInput-container').filter({ hasText: /Users|Usuarios/i }).first()).toContainText(selectedText, { timeout: 5000 });
+      // Verify user container reflects selected option (either container text or input value)
+      const userContainerCheck = this.page.locator('.cbx-selectInput-container, .cbx-inputText-allContainer, .MuiFormControl-root')
+        .filter({ hasText: /Users|Usuarios/i })
+        .first();
+      const inputInside = userContainerCheck.locator('input').first();
+      if (await inputInside.count()) {
+        await expect(inputInside).toHaveValue(selectedText, { timeout: 5000 });
+      } else {
+        await expect(userContainerCheck).toContainText(selectedText, { timeout: 5000 });
+      }
       return selectedText;
     });
   }
@@ -1020,11 +1028,11 @@ export class ActivityPage extends BasePage {
       await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
       await exportBtn.click({ force: true });
 
-      const bioOption = this.page.locator('.MuiPopover-root, [role="menu"], ul')
+      const bioOption = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible, [role="listbox"]:visible')
         .last()
         .getByText(/Biometric identification|Identificación biométrica/i)
         .first();
-      await expect(bioOption).toBeVisible({ timeout: 5000 });
+      await expect(bioOption).toBeVisible({ timeout: 10000 });
 
       return await this.waitAndVerifyExportDownload(async () => {
         await bioOption.click({ force: true });

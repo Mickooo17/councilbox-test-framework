@@ -24,7 +24,7 @@ export class LegalTextsPage extends BasePage {
             .or(page.locator('button:has-text("LEGAL TEXTS")'))
             .first();
         this.legalTextsTable = page.locator('table');
-        this.qlEditor = page.locator('.ql-editor');
+        this.qlEditor = page.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
         this.saveButton = page.getByRole('button', { name: /^Save$|^Guardar$/i })
             .or(page.locator('button:has-text("SAVE")'))
             .first();
@@ -38,7 +38,7 @@ export class LegalTextsPage extends BasePage {
             await this.companyMenuItem.waitFor({ state: 'visible', timeout: 5000 });
             await this.companyMenuItem.click();
             await this.page.waitForLoadState('networkidle');
-            await expect(this.page).toHaveURL(/\/companies\/edit/i, { timeout: 15000 });
+            await expect(this.page).toHaveURL(/\/(companies|entities)\/edit/i, { timeout: 15000 });
         });
     }
 

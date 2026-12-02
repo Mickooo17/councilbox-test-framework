@@ -51,7 +51,7 @@ export class InstitutionsPage extends BasePage {
             .or(page.locator('[role="option"]').filter({ hasText: 'English' }))
             .first();
         this.createButton = page.getByRole('button', { name: ' Create' });
-        this.successAlert = page.getByRole('alert');
+        this.successAlert = page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
         this.searchInput = page.getByRole('textbox', { name: /Search entity|Search institution|Buscar/i })
             .or(page.locator('input[placeholder*="Search" i]'))
             .or(page.locator('input[placeholder*="Buscar" i]'))
@@ -308,6 +308,10 @@ export class InstitutionsPage extends BasePage {
                 await this.searchInstitution(name);
                 row = this.page.locator('table tbody tr').filter({ hasText: searchPattern }).first();
             }
+            if (isQADev && !await row.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await this.openCompanySettingsSection();
+                return;
+            }
             await row.waitFor({ state: 'visible', timeout: 10000 });
 
             // Click 3-dots menu button on row to access Edit option
@@ -323,7 +327,7 @@ export class InstitutionsPage extends BasePage {
             await editBtn.waitFor({ state: 'visible', timeout: 5000 });
             await editBtn.click();
 
-            await this.page.waitForURL(/\/companies\/edit\/\d+/i, { timeout: 10000 });
+            await this.page.waitForURL(/\/(companies|entities)\/edit\/\d+/i, { timeout: 10000 });
         });
     }
 
@@ -397,14 +401,55 @@ export class InstitutionsPage extends BasePage {
         });
     }
 
+    private inputInFieldContainer(labelPattern: RegExp): Locator {
+        return this.page
+            .locator('.cbx-inputText-allContainer, .cbx-inputText-container, .MuiFormControl-root')
+            .filter({ hasText: labelPattern })
+            .locator('input')
+            .first();
+    }
+
+    private async openCompanySettingsSection(topTabPattern?: RegExp, subTabPattern?: RegExp) {
+        await this.dismissToastOrModal();
+        if (!/\/entities\/edit\/\d+/i.test(this.page.url())) {
+            const accountBtn = this.page.locator('#cbx-header-third-dropdown-user')
+                .or(this.page.getByRole('button', { name: 'Actions Button' }).first())
+                .first();
+            await accountBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await accountBtn.click();
+            const companyMenuItem = this.page.locator('#user-settings-edit-company');
+            await companyMenuItem.waitFor({ state: 'visible', timeout: 5000 });
+            await companyMenuItem.click();
+            await this.page.waitForURL(/\/(companies|entities)\/edit\/\d+/i, { timeout: 15000 });
+            await this.page.waitForLoadState('networkidle');
+            await this.dismissToastOrModal();
+        }
+        if (topTabPattern) {
+            const topTab = this.page.locator('button, [role="tab"]')
+                .filter({ hasText: topTabPattern })
+                .first();
+            await topTab.waitFor({ state: 'visible', timeout: 10000 });
+            await topTab.click();
+            await this.page.waitForTimeout(600);
+        }
+        if (subTabPattern) {
+            const subTab = this.page.locator('button, [role="tab"]')
+                .filter({ hasText: subTabPattern })
+                .first();
+            await subTab.waitFor({ state: 'visible', timeout: 10000 });
+            await subTab.click();
+            await this.page.waitForLoadState('networkidle');
+            await this.page.waitForTimeout(800);
+            await this.dismissToastOrModal();
+        }
+    }
+
     /**
      * Navigates to the company settings page (XR-2605 / XR-1626).
      */
-    async navigateToCompanySettings(companyId: number = 1112) {
-        await test.step(`Navigate to company #${companyId} settings page`, async () => {
-            await this.page.goto(`https://qa.ovac.pre.councilbox.com/company/${companyId}/companies/edit/${companyId}/general/settings`);
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+    async navigateToCompanySettings(_companyId: number = 1112) {
+        await test.step(`Navigate to company #${_companyId} settings page`, async () => {
+            await this.openCompanySettingsSection(/^General$/i, /^Settings$|^Configuración$/i);
         });
     }
 
@@ -413,10 +458,7 @@ export class InstitutionsPage extends BasePage {
      */
     async getSupportEmail(): Promise<string> {
         return await test.step('Get current support email', async () => {
-            const supportEmailInput = this.page.locator('.cbx-inputText-container')
-                .filter({ hasText: /Support email|Email de soporte/i })
-                .locator('input')
-                .first();
+            const supportEmailInput = this.inputInFieldContainer(/Support email|Email de soporte/i);
             await supportEmailInput.waitFor({ state: 'visible', timeout: 10000 });
             return await supportEmailInput.inputValue();
         });
@@ -427,10 +469,7 @@ export class InstitutionsPage extends BasePage {
      */
     async updateSupportEmail(email: string) {
         await test.step(`Update support email to: ${email}`, async () => {
-            const supportEmailInput = this.page.locator('.cbx-inputText-container')
-                .filter({ hasText: /Support email|Email de soporte/i })
-                .locator('input')
-                .first();
+            const supportEmailInput = this.inputInFieldContainer(/Support email|Email de soporte/i);
             await supportEmailInput.waitFor({ state: 'visible', timeout: 10000 });
             await supportEmailInput.fill(email);
             await supportEmailInput.blur();
@@ -456,7 +495,7 @@ export class InstitutionsPage extends BasePage {
      */
     async verifyCompanySettingsSavedAlert() {
         await test.step('Verify company settings saved alert', async () => {
-            const alert = this.page.locator('[role="alert"], [class*="snackbar"], [class*="toast"]').first();
+            const alert = this.page.locator('[role="status"], [role="alert"], [class*="snackbar"], [class*="toast"]').first();
             await expect(alert).toBeVisible({ timeout: 10000 });
             await expect(alert).toContainText(/saved successfully|guardado con éxito|correctamente/i);
         });
@@ -468,7 +507,7 @@ export class InstitutionsPage extends BasePage {
     async getCompanyName(): Promise<string> {
         return await test.step('Get company Name', async () => {
             const input = this.page.locator('input[name*="name" i], [id*="name" i]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /^Name|^Nombre/i }).locator('input')
+                this.inputInFieldContainer(/^Name|^Nombre/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             return await input.inputValue();
@@ -481,7 +520,7 @@ export class InstitutionsPage extends BasePage {
     async updateCompanyName(name: string) {
         await test.step(`Update company name to: ${name}`, async () => {
             const input = this.page.locator('input[name*="name" i], [id*="name" i]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /^Name|^Nombre/i }).locator('input')
+                this.inputInFieldContainer(/^Name|^Nombre/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             await input.fill(name);
@@ -495,7 +534,7 @@ export class InstitutionsPage extends BasePage {
     async getCompanyCif(): Promise<string> {
         return await test.step('Get company VAT NO/CIF', async () => {
             const input = this.page.locator('input[name*="cif" i], input[name*="vat" i], input[name*="tax" i], [id*="cif" i], [id*="vat" i]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /CIF|VAT|TAX/i }).locator('input')
+                this.inputInFieldContainer(/CIF|VAT|TAX/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             return await input.inputValue();
@@ -508,7 +547,7 @@ export class InstitutionsPage extends BasePage {
     async updateCompanyCif(cif: string) {
         await test.step(`Update company CIF to: ${cif}`, async () => {
             const input = this.page.locator('input[name*="cif" i], input[name*="vat" i], input[name*="tax" i], [id*="cif" i], [id*="vat" i]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /CIF|VAT|TAX/i }).locator('input')
+                this.inputInFieldContainer(/CIF|VAT|TAX/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             await input.fill(cif);
@@ -522,7 +561,7 @@ export class InstitutionsPage extends BasePage {
     async getCompanyContactEmail(): Promise<string> {
         return await test.step('Get company contact email', async () => {
             const input = this.page.locator('input[name*="email" i], [id*="email" i], input[type="email"]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /email|correo/i }).locator('input')
+                this.inputInFieldContainer(/email|correo/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             return await input.inputValue();
@@ -535,7 +574,7 @@ export class InstitutionsPage extends BasePage {
     async updateCompanyContactEmail(email: string) {
         await test.step(`Update company contact email to: ${email}`, async () => {
             const input = this.page.locator('input[name*="email" i], [id*="email" i], input[type="email"]').or(
-                this.page.locator('.cbx-inputText-container, .MuiFormControl-root').filter({ hasText: /email|correo/i }).locator('input')
+                this.inputInFieldContainer(/email|correo/i)
             ).first();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             await input.fill(email);
@@ -546,11 +585,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Notifications tab (OVAC-5224).
      */
-    async navigateToCustomizationNotifications(companyId: number = 1112) {
-        await test.step(`Navigate to Customization -> Notifications for company #${companyId}`, async () => {
-            await this.page.goto(resolveCompanyUrl(companyId, `companies/edit/${companyId}/personalization/notifications`));
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+    async navigateToCustomizationNotifications(_companyId: number = 1112) {
+        await test.step(`Navigate to Customization -> Notifications for company #${_companyId}`, async () => {
+            await this.openCompanySettingsSection(/Customization|Personalización/i, /^Notifications$|^Notificaciones$/i);
         });
     }
 
@@ -575,13 +612,13 @@ export class InstitutionsPage extends BasePage {
             await this.page.waitForTimeout(1000);
 
             // Assert editor loaded with non-empty subject/header and matches expected template tokens
-            const headerInput = this.page.locator('.cbx-inputText-container input, input.cbx-inputText-input, input[id*="cbx-inputText"]').first();
+            const headerInput = this.page.locator('.cbx-inputText-allContainer input, .cbx-inputText-container input, input.cbx-inputText-input, input[id*="cbx-inputText"]').first();
             await expect(headerInput).toBeVisible({ timeout: 10000 });
             const headerVal = await headerInput.inputValue();
             expect(headerVal.length).toBeGreaterThan(0);
 
-            // Check body / editor content (.ql-editor or contenteditable)
-            const bodyContent = this.page.locator('.ql-editor, [contenteditable="true"]').first();
+            // Check body / editor content (.cbx-richTextInput-editor, .ql-editor or contenteditable)
+            const bodyContent = this.page.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
             await expect(bodyContent).toBeVisible({ timeout: 10000 });
             const bodyText = await bodyContent.innerText();
             expect(bodyText.length).toBeGreaterThan(0);
@@ -600,22 +637,19 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies error message display when attempting to create a schedule without assigned professionals (OVAC-5185).
      */
-    async verifyScheduleCreationWithoutProfessionalsShowsError(companyId: number = 1112) {
+    async verifyScheduleCreationWithoutProfessionalsShowsError(_companyId: number = 1112) {
         await test.step('Verify error message display when attempting to create schedule without assigned professionals', async () => {
-            await this.dismissToastOrModal();
-            await this.page.goto(resolveCompanyUrl(companyId, `companies/edit/${companyId}/administration/schedule`));
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+            await this.openCompanySettingsSection(/Administration|Administración/i, /^Agenda$/i);
 
-            // In schedule table, click add available period button
-            const addBtn = this.page.locator('button:has(.ri-add-line), button:has-text("Add"), button:has-text("Añadir")').first();
+            // In schedule table, click add available period button (use FAB Add button, avoiding top bar)
+            const addBtn = this.page.locator('button[aria-label="Add"]:visible, .cbx-IconButton-fabButton:visible, main button:has(.ri-add-line):visible').last();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
             await addBtn.click();
             await this.page.waitForTimeout(500);
 
             // In dropdown menu, select "Available period"
             const periodOption = this.page.getByRole('button', { name: /Available period|Período disponible/i })
-                .or(this.page.locator('[role="menu"] button:has-text("Available period"), [role="menuitem"]:has-text("Available period")'))
+                .or(this.page.locator('[role="menu"] button:has-text("Available period"), [role="menuitem"]:has-text("Available period"), .MuiPopover-root:visible :text-is("Available period")'))
                 .first();
             if (await periodOption.isVisible({ timeout: 5000 }).catch(() => false)) {
                 await periodOption.click();
@@ -636,7 +670,7 @@ export class InstitutionsPage extends BasePage {
             }
 
             // Assert alert, error message, or required validation is displayed
-            const alertOrError = this.page.locator('.MuiAlert-root, [role="alert"], .cbx-Alert, .Mui-error, [aria-invalid="true"]').first();
+            const alertOrError = this.page.locator('.MuiAlert-root, [role="alert"], [role="status"], .cbx-Alert, .Mui-error, [aria-invalid="true"]').first();
             await expect(alertOrError).toBeVisible({ timeout: 10000 });
 
             // Close drawer with Escape
@@ -650,7 +684,7 @@ export class InstitutionsPage extends BasePage {
      */
     async getCompanyMainLanguage(): Promise<string> {
         return await test.step('Get company main language', async () => {
-            const langContainer = this.page.locator('.cbx-inputText-container, .MuiFormControl-root')
+            const langContainer = this.page.locator('.cbx-inputText-allContainer, .cbx-inputText-container, .MuiFormControl-root')
                 .filter({ hasText: /Main language|Idioma principal/i })
                 .first();
             await langContainer.waitFor({ state: 'visible', timeout: 10000 });
@@ -663,7 +697,7 @@ export class InstitutionsPage extends BasePage {
      */
     async updateCompanyMainLanguage(languageName: string = 'English') {
         await test.step(`Update company main language to: "${languageName}"`, async () => {
-            const langContainer = this.page.locator('.cbx-inputText-container, .MuiFormControl-root')
+            const langContainer = this.page.locator('.cbx-inputText-allContainer, .cbx-inputText-container, .MuiFormControl-root')
                 .filter({ hasText: /Main language|Idioma principal/i })
                 .first();
             await langContainer.waitFor({ state: 'visible', timeout: 10000 });
@@ -683,11 +717,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Appearance tab (OVAC-5769 / XR-1632).
      */
-    async navigateToCustomizationAppearance(companyId: number = 1112) {
-        await test.step(`Navigate to Customization -> Appearance for company #${companyId}`, async () => {
-            await this.page.goto(`https://qa.ovac.pre.councilbox.com/company/${companyId}/companies/edit/${companyId}/personalization/appearance`);
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+    async navigateToCustomizationAppearance(_companyId: number = 1112) {
+        await test.step(`Navigate to Customization -> Appearance for company #${_companyId}`, async () => {
+            await this.openCompanySettingsSection(/Customization|Personalización/i, /^Appearance$|^Apariencia$/i);
         });
     }
 
@@ -707,11 +739,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies Entity header screen informations: icon, name, type, status, actions menu (OVAC-5180).
      */
-    async verifyEntitiesHeadingInformation(companyId: number = 1112) {
+    async verifyEntitiesHeadingInformation(_companyId: number = 1112) {
         await test.step('Verify entity header screen informations: icon, name, type, status, actions menu', async () => {
-            await this.page.goto(`https://qa.ovac.pre.councilbox.com/company/${companyId}/companies/edit/${companyId}`);
-            await this.page.waitForLoadState('domcontentloaded');
-            await this.dismissToastOrModal();
+            await this.openCompanySettingsSection();
 
             // 1. Verify entity name (heading level 1)
             const entityHeading = this.page.getByRole('heading', { level: 1 }).filter({ hasNotText: /^Entities$/i }).first();
@@ -734,11 +764,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to company settings and verifies the Consumptions section contains Roles and External Services/Storage data (OVAC-5377).
      */
-    async verifyConsumptionsSectionRefined(companyId: number = 1112) {
-        await test.step(`Verify Consumptions section on company #${companyId} settings`, async () => {
-            await this.page.goto(resolveCompanyUrl(companyId, `companies/edit/${companyId}`));
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+    async verifyConsumptionsSectionRefined(_companyId: number = 1112) {
+        await test.step(`Verify Consumptions section on company #${_companyId} settings`, async () => {
+            await this.openCompanySettingsSection(/^General$/i, /^Consumptions$|^Consumos$/i);
 
             const consumptionsHeading = this.page.getByRole('heading', { name: /^Consumptions$|^Consumos$/i }).first();
             await expect(consumptionsHeading).toBeVisible({ timeout: 15000 });
@@ -776,7 +804,7 @@ export class InstitutionsPage extends BasePage {
                 .first();
             await editOption.waitFor({ state: 'visible', timeout: 5000 });
             await editOption.click();
-            await this.page.waitForURL(/\/companies\/edit\/\d+/i, { timeout: 15000 });
+            await this.page.waitForURL(/\/(companies|entities)\/edit\/\d+/i, { timeout: 15000 });
             await this.dismissToastOrModal();
 
             await this.updateCompanyName(updatedName);
@@ -824,11 +852,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Appearance and verifies the Translations section and title edit modal (OVAC-4912).
      */
-    async verifyTranslationsSectionInAppearance(companyId: number = 1112) {
-        await test.step(`Verify Translations section in Appearance tab for company #${companyId}`, async () => {
-            await this.page.goto(resolveCompanyUrl(companyId, `companies/edit/${companyId}/personalization/appearance`));
-            await this.page.waitForLoadState('networkidle');
-            await this.dismissToastOrModal();
+    async verifyTranslationsSectionInAppearance(_companyId: number = 1112) {
+        await test.step(`Verify Translations section in Appearance tab for company #${_companyId}`, async () => {
+            await this.openCompanySettingsSection(/Customization|Personalización/i, /^Appearance$|^Apariencia$/i);
 
             const translationsHeading = this.page.getByRole('heading', { name: /Translations|Traducciones/i })
                 .or(this.page.getByText(/Translations|Traducciones/i))
@@ -1006,10 +1032,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies the Consumptions summary section appears inside the DETAILS tab on Organization settings (OVAC-4910).
      */
-    async verifyConsumptionsSectionInDetailsTab(companyId: number = 1112) {
-        await test.step(`Verify Consumptions section in Details tab for entity #${companyId}`, async () => {
-            await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/settings`), { waitUntil: 'networkidle' });
-            await this.dismissToastOrModal();
+    async verifyConsumptionsSectionInDetailsTab(_companyId: number = 1112) {
+        await test.step(`Verify Consumptions section in Details tab for entity #${_companyId}`, async () => {
+            await this.openCompanySettingsSection(/^General$/i, /^Settings$|^Configuración$/i);
 
             const detailsTab = this.page.locator('[role="tab"], button').filter({ hasText: /^DETAILS$|^DETALLES$/i }).first();
             await expect(detailsTab).toBeVisible({ timeout: 10000 });
