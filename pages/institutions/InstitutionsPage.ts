@@ -449,7 +449,7 @@ export class InstitutionsPage extends BasePage {
      */
     async navigateToCompanySettings(_companyId: number = 1112) {
         await test.step(`Navigate to company #${_companyId} settings page`, async () => {
-            await this.openCompanySettingsSection(/^General$/i, /^Settings$|^Configuración$/i);
+            await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
         });
     }
 
@@ -495,7 +495,9 @@ export class InstitutionsPage extends BasePage {
      */
     async verifyCompanySettingsSavedAlert() {
         await test.step('Verify company settings saved alert', async () => {
-            const alert = this.page.locator('[role="status"], [role="alert"], [class*="snackbar"], [class*="toast"]').first();
+            const alert = this.page.locator('[role="status"], [role="alert"], [class*="snackbar"], [class*="toast"]')
+                .filter({ hasText: /saved successfully|guardado con éxito|correctamente/i })
+                .first();
             await expect(alert).toBeVisible({ timeout: 10000 });
             await expect(alert).toContainText(/saved successfully|guardado con éxito|correctamente/i);
         });
@@ -528,14 +530,19 @@ export class InstitutionsPage extends BasePage {
         });
     }
 
+    private companyCifInput(): Locator {
+        return this.page
+            .getByRole('textbox', { name: /^\s*(TIN|CIF|VAT.*|TAX.*)\s*$/i })
+            .or(this.page.locator('input[name*="cif" i], input[name*="vat" i], input[name*="tax" i], input[name="tin" i], input[id*="cif" i], input[id*="vat" i], input[id$="-tin" i], input[id$="_tin" i]'))
+            .first();
+    }
+
     /**
      * Gets the company VAT NO/CIF input value (OVAC-5746 / XR-1629).
      */
     async getCompanyCif(): Promise<string> {
         return await test.step('Get company VAT NO/CIF', async () => {
-            const input = this.page.locator('input[name*="cif" i], input[name*="vat" i], input[name*="tax" i], [id*="cif" i], [id*="vat" i]').or(
-                this.inputInFieldContainer(/CIF|VAT|TAX/i)
-            ).first();
+            const input = this.companyCifInput();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             return await input.inputValue();
         });
@@ -546,9 +553,7 @@ export class InstitutionsPage extends BasePage {
      */
     async updateCompanyCif(cif: string) {
         await test.step(`Update company CIF to: ${cif}`, async () => {
-            const input = this.page.locator('input[name*="cif" i], input[name*="vat" i], input[name*="tax" i], [id*="cif" i], [id*="vat" i]').or(
-                this.inputInFieldContainer(/CIF|VAT|TAX/i)
-            ).first();
+            const input = this.companyCifInput();
             await input.waitFor({ state: 'visible', timeout: 10000 });
             await input.fill(cif);
             await input.blur();
@@ -766,7 +771,7 @@ export class InstitutionsPage extends BasePage {
      */
     async verifyConsumptionsSectionRefined(_companyId: number = 1112) {
         await test.step(`Verify Consumptions section on company #${_companyId} settings`, async () => {
-            await this.openCompanySettingsSection(/^General$/i, /^Consumptions$|^Consumos$/i);
+            await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
 
             const consumptionsHeading = this.page.getByRole('heading', { name: /^Consumptions$|^Consumos$/i }).first();
             await expect(consumptionsHeading).toBeVisible({ timeout: 15000 });
@@ -779,7 +784,7 @@ export class InstitutionsPage extends BasePage {
 
             // Roles consumption section (Admin agent, Global administrator, Kiosk)
             await expect(this.page.getByText(/^Roles$/i).first()).toBeVisible({ timeout: 10000 });
-            await expect(this.page.getByText(/Admin agent|Agente administrador/i).first()).toBeVisible({ timeout: 10000 });
+            await expect(this.page.getByText(/Global administrator|Admin agent|Administrador global|Agente administrador/i).first()).toBeVisible({ timeout: 10000 });
 
             // Date filter selector in Consumptions
             const dateCombo = this.page.getByRole('combobox', { name: /^Date$|^Fecha$/i }).first();
@@ -1034,7 +1039,7 @@ export class InstitutionsPage extends BasePage {
      */
     async verifyConsumptionsSectionInDetailsTab(_companyId: number = 1112) {
         await test.step(`Verify Consumptions section in Details tab for entity #${_companyId}`, async () => {
-            await this.openCompanySettingsSection(/^General$/i, /^Settings$|^Configuración$/i);
+            await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
 
             const detailsTab = this.page.locator('[role="tab"], button').filter({ hasText: /^DETAILS$|^DETALLES$/i }).first();
             await expect(detailsTab).toBeVisible({ timeout: 10000 });
