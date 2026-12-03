@@ -400,4 +400,49 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
         // 1-3. Verify Templates button is visible in navigation menu
         await templatesPage.verifyTemplatesNavButtonVisible();
     });
+
+    f.test('In any text section, only active (enabled) templates can be uploaded - Templates @OVAC-5520 @regression', async ({
+        templatesPage,
+        appointmentsPage,
+        request,
+    }) => {
+        f.test.slow();
+        const activeTpl = DataGenerator.randomTemplateData();
+        activeTpl.name = `ActiveTpl_${Date.now()}`;
+        activeTpl.type = 'Notification';
+        const inactiveTpl = DataGenerator.randomTemplateData();
+        inactiveTpl.name = `InactiveTpl_${Date.now()}`;
+        inactiveTpl.type = 'Notification';
+
+        let appointmentId: number | undefined;
+        try {
+            await templatesPage.navigateToTemplates();
+            await templatesPage.createTemplate(activeTpl);
+            await templatesPage.verifySuccessAlert();
+
+            await templatesPage.createTemplate(inactiveTpl);
+            await templatesPage.verifySuccessAlert();
+            await templatesPage.toggleTemplateEnableDisable(inactiveTpl.name);
+
+            const created = await AppointmentApiHelper.createAppointment(request, {
+                companyId: 1112,
+                procedureId: 3955,
+                procedureTitle: 'Prueba iñaki',
+            });
+            appointmentId = created.id;
+
+            await appointmentsPage.navigateToAppointmentsPage(1112);
+            await appointmentsPage.searchAppointment(created.id);
+            await appointmentsPage.openUploadTemplateUIFromNotification(created.id);
+
+            await templatesPage.verifyOnlyActiveTemplateShownInUploadModal(activeTpl.name, inactiveTpl.name);
+        } finally {
+            if (appointmentId) {
+                await AppointmentApiHelper.cancelAppointment(request, appointmentId).catch(() => {});
+            }
+            await templatesPage.navigateToTemplates().catch(() => {});
+            await templatesPage.deleteTemplate(activeTpl.name).catch(() => {});
+            await templatesPage.deleteTemplate(inactiveTpl.name).catch(() => {});
+        }
+    });
 });

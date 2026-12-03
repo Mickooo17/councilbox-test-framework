@@ -1052,4 +1052,87 @@ export class InstitutionsPage extends BasePage {
             await expect(this.page.getByText(/^ROLES$/i).first()).toBeVisible({ timeout: 5000 });
         });
     }
+
+    /**
+     * Populates required Add Entity fields with an invalid non-numeric Zip code and verifies validation error blocks submission (OVAC-5266).
+     */
+    async verifyAddEntityInvalidZipCode(data: InstitutionData, invalidZip: string = 'test', companyId: number = 1112) {
+        await test.step(`Verify invalid Zip code "${invalidZip}" shows error and blocks entity creation`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, 'entities/create'), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            await this.businessNameInput.fill(data.name);
+            await this.cifInput.fill(data.cif);
+            await this.addressInput.fill(data.address);
+            await this.zipCodeInput.fill(invalidZip);
+            await this.zipCodeInput.press('Tab');
+
+            await this.countryDropdown.click();
+            await this.countryOptionAndorra.click();
+            await this.cityInput.fill(data.city);
+
+            await this.createButton.click();
+            await this.page.waitForTimeout(1000);
+
+            // Must stay on /entities/create and show ZIP validation error below ZIP input
+            await expect(this.page).toHaveURL(/\/entities\/create/i, { timeout: 5000 });
+            const zipContainer = this.zipCodeInput.locator('xpath=ancestor::div[contains(@class,"MuiFormControl")][1]');
+            const zipError = zipContainer.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [class*="error" i]')
+                .filter({ hasText: /zip|postal|código|format|formato|invalid|inválid|number|número/i })
+                .or(this.page.locator('.MuiFormHelperText-root.Mui-error, [role="alert"]').filter({ hasText: /zip|postal|código|invalid|inválid/i }))
+                .first();
+            await expect(zipError).toBeVisible({ timeout: 5000 });
+        });
+    }
+
+    /**
+     * Navigates to a child Entity's Appearance tab, uploads an Entity logo, saves, and verifies feedback/preview (OVAC-5262).
+     */
+    async verifyEntityLogoUploadOnEntity(entityName: string, filePath: string = 'test-data/test-logo.png') {
+        await test.step(`Change Entity logo for "${entityName}"`, async () => {
+            await this.searchInstitution(entityName);
+            const row = this.tableBody.locator('tr', { hasText: entityName }).first();
+            await row.waitFor({ state: 'visible', timeout: 10000 });
+            await row.locator('td').first().click();
+            await this.page.waitForURL(/\/entities\/edit\/\d+/i, { timeout: 15000 });
+            await this.dismissToastOrModal();
+
+            const custBtn = this.page.locator('button, a, [role="tab"]').filter({ hasText: /^Customization$|^Personalización$/i }).first();
+            await custBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await custBtn.click();
+
+            const appearanceTab = this.page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^Appearance$|^Apariencia$/i }).first();
+            await appearanceTab.waitFor({ state: 'visible', timeout: 10000 });
+            await appearanceTab.click();
+            await expect(this.page).toHaveURL(/\/personalization\/appearance/i, { timeout: 10000 });
+
+            const logoInput = this.page.locator('#raised-button-file-subdomain-logo, input[type="file"]').first();
+            await expect(logoInput).toBeAttached({ timeout: 10000 });
+            await logoInput.setInputFiles(path.resolve(filePath));
+            await this.page.waitForTimeout(800);
+
+            // Handle image crop modal if presented after upload
+            const cropDialog = this.page.locator('[role="dialog"]:visible').filter({ hasText: /Logo|Crop|Recortar/i }).last();
+            if (await cropDialog.isVisible({ timeout: 3000 }).catch(() => false)) {
+                const cropBtn = cropDialog.getByRole('button', { name: /^Crop$|^Recortar$|^Save$|^Guardar$/i }).first();
+                await cropBtn.waitFor({ state: 'visible', timeout: 5000 });
+                await cropBtn.evaluate(el => (el as HTMLElement).click());
+                await expect(cropDialog).toBeHidden({ timeout: 10000 });
+            }
+
+            const sizeError = this.page.locator('[role="alert"]').filter({ hasText: /does not meet|requirements|requisitos/i }).first();
+            await expect(sizeError).not.toBeVisible({ timeout: 2000 });
+
+            const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+            if (await saveBtn.isVisible({ timeout: 3000 }).catch(() => false) && await saveBtn.isEnabled().catch(() => false)) {
+                await saveBtn.click();
+                await this.page.waitForTimeout(1000);
+            }
+
+            const logoPreview = this.page.locator('img:visible')
+                .filter({ hasNot: this.page.locator('[alt*="CBX" i], [alt*="Virtual" i], [alt*="Grupo Castelar" i]') })
+                .first();
+            await expect(logoPreview).toBeVisible({ timeout: 10000 });
+        });
+    }
 }

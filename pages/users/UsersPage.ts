@@ -1079,4 +1079,37 @@ export class UsersPage extends BasePage {
             await expect(this.page.locator('#user-form-role').or(this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })).first()).toHaveValue(targetRolePattern, { timeout: 10000 });
         });
     }
+
+    /**
+     * Verifies empty required-field warnings on Continue, creates a user assigning an entity via Name filter, and verifies user appears in Users search (OVAC-5155).
+     */
+    async verifyAdminCreateUserWithRequiredValidationAndEntities(userData: UserData, entityFilterName: string = 'Grupo Castelar') {
+        await test.step(`Verify required warnings and create user "${userData.email}" with entity "${entityFilterName}"`, async () => {
+            await this.clickAddUser();
+
+            // Click Continue without populating required fields -> warnings must appear
+            await this.continueButton.waitFor({ state: 'visible', timeout: 10000 });
+            await this.continueButton.click();
+            await this.page.waitForTimeout(500);
+
+            const warnings = this.page.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [role="alert"]')
+                .filter({ hasText: /required|obligatorio|requerido/i });
+            await expect(warnings.first()).toBeVisible({ timeout: 10000 });
+            expect(await warnings.count()).toBeGreaterThanOrEqual(4);
+
+            // Populate fields and select language
+            await this.fillUserForm(userData);
+            await this.selectLanguage('English');
+            await this.clickContinue();
+
+            // Assign institution via filter in Step 2 and submit
+            await this.assignInstitutionInStep2(entityFilterName);
+            await this.submitAddUserStep2();
+            await this.verifyUserCreatedAlert();
+
+            // Search for newly created user in Users table and verify display
+            await this.searchUser(userData.email);
+            await this.verifyUserInTable(`${userData.name} ${userData.surname}`);
+        });
+    }
 }

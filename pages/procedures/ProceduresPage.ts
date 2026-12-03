@@ -1650,4 +1650,49 @@ export class ProceduresPage extends BasePage {
             await expect(card).toContainText(/Document screenshot|Captura de documento/i, { timeout: 10000 });
         });
     }
+
+    /**
+     * Duplicates an existing procedure via Table View 3-dots menu and verifies duplicate creation (OVAC-5517).
+     */
+    async duplicateProcedureAndVerify(sourceName: string): Promise<string[]> {
+        return await test.step(`Duplicate procedure "${sourceName}" and verify copy is created`, async () => {
+            await this.navigateToProcedures();
+            await this.searchProcedure(sourceName);
+
+            const sourceRow = this.tableBody.locator('tr', { hasText: sourceName }).first();
+            await expect(sourceRow).toBeVisible({ timeout: 15000 });
+
+            const actionBtn = sourceRow.locator('.cbx-dropdown-container button, button:has(.ri-more-2-fill), button:has(.ri-more-2-line), td:last-child button').first();
+            await actionBtn.click();
+            await this.page.waitForTimeout(400);
+
+            const duplicateOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+                .getByText(/^Duplicate$|^Duplicar$/i)
+                .first();
+            await expect(duplicateOpt).toBeVisible({ timeout: 5000 });
+            await duplicateOpt.click();
+
+            // Verify success feedback OR redirect to duplicated draft
+            const toast = this.page.locator('[role="alert"], [role="status"], .Toastify__toast')
+                .filter({ hasText: /duplicated|duplicad/i })
+                .first();
+            await expect(toast).toBeVisible({ timeout: 15000 });
+            await this.dismissToastOrModal();
+
+            // Verify both original and duplicated copy exist when searching for sourceName
+            if (!/\/procedures(\?|$)/i.test(this.page.url())) {
+                await this.navigateToProcedures();
+            } else {
+                await this.ensureTableView();
+            }
+            await this.searchProcedure(sourceName);
+            await this.page.waitForTimeout(1000);
+
+            const matchingRows = this.tableBody.locator('tr', { hasText: sourceName });
+            await expect.poll(async () => await matchingRows.count(), { timeout: 10000 }).toBeGreaterThanOrEqual(2);
+
+            const titles = await matchingRows.locator('td:first-child').allInnerTexts();
+            return titles.map(t => t.trim()).filter(Boolean);
+        });
+    }
 }

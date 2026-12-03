@@ -1488,66 +1488,186 @@ export class AppointmentsPage extends BasePage {
   }
 
   /**
-   * Verifies configuration option (Read only mode or Trial meeting) can be selected when creating an appointment (OVAC-5761, OVAC-5759).
+   * Verifies "Trial meeting" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5759).
    */
-  async verifyConfigurationOptionInAppointmentCreation(procedureTitle: string, optionType: 'readOnly' | 'trialMeeting') {
-    await test.step(`Verify "${optionType}" option is selectable in appointment creation for "${procedureTitle}"`, async () => {
-      const drawer = await this.openNewAppointmentDrawer();
-      await this.advanceToStep3InAppointmentCreation(procedureTitle);
+  async verifyTrialMeetingSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify "Trial meeting" toggle is selectable on Configuration tab for appointment #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
 
-      // Fill participant info in Step 3
-      const idInput = drawer.getByRole('textbox', { name: /Identification No\.|Número de identificación|NIF|NIE|DNI/i })
-        .or(drawer.locator('input[id*="identification" i], input[name*="identification" i], input[placeholder*="identification" i]'))
-        .first();
-      if (await idInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await idInput.fill('12345678Z');
-      }
+      const trialLabel = this.page.getByText(/Trial meeting|Cita de prueba/i).first();
+      await expect(trialLabel).toBeVisible({ timeout: 10000 });
 
-      const nameInput = drawer.getByRole('textbox', { name: /^Name|^Nombre/i }).first();
-      await nameInput.waitFor({ state: 'visible', timeout: 5000 });
-      await nameInput.fill('TestParticipant');
+      const trialContainer = trialLabel.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]');
+      const toggle = trialContainer.locator('input[type="checkbox"], input[role="switch"]').first();
+      await expect(toggle).toBeAttached({ timeout: 10000 });
+      await expect(toggle).toBeEnabled({ timeout: 5000 });
 
-      const surnameInput = drawer.getByRole('textbox', { name: /^Surname|^Apellidos/i }).first();
-      await surnameInput.fill('Automation');
-
-      const emailInput = drawer.getByRole('textbox', { name: /E-mail|Email|Correo/i }).first();
-      if (await emailInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await emailInput.fill('participant@test.com');
-      }
-
-      const saveBtn = drawer.getByRole('button', { name: /Save|Guardar/i }).first();
-      await saveBtn.evaluate(el => (el as HTMLElement).click());
-      await this.page.waitForTimeout(1500);
-
-      // Advance through steps to Configuration tab
-      const continueBtn = drawer.getByRole('button', { name: /Continue|Continuar/i }).first();
-      for (let i = 0; i < 4; i++) {
-        if (!await continueBtn.isVisible({ timeout: 2000 }).catch(() => false)) break;
-        const configHeading = drawer.getByText(/Configuration|Configuración/i).first();
-        if (await configHeading.isVisible({ timeout: 1000 }).catch(() => false)) {
-          break;
-        }
-        await continueBtn.evaluate(el => (el as HTMLElement).click());
-        await this.page.waitForTimeout(1000);
-      }
-
-      // Check the target option switch / checkbox
-      const pattern = optionType === 'readOnly' ? /Read only mode|Modo solo lectura/i : /Trial meeting|Cita de prueba/i;
-      const optionContainer = drawer.locator('label, .cbx-switch, .cbx-checkbox, div').filter({ hasText: pattern }).first();
-      await expect(optionContainer).toBeVisible({ timeout: 10000 });
-
-      const toggle = optionContainer.locator('input[type="checkbox"], input[role="switch"], button[role="switch"]').or(optionContainer).first();
+      const wasChecked = await toggle.isChecked();
       await toggle.click({ force: true });
       await this.page.waitForTimeout(500);
-
-      // Close drawer
-      const closeBtn = drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first();
-      if (await closeBtn.isVisible().catch(() => false)) {
-        await closeBtn.evaluate(el => (el as HTMLElement).click());
-      } else {
-        await this.page.keyboard.press('Escape');
+      if (wasChecked) {
+        await expect(toggle).not.toBeChecked({ timeout: 5000 });
+        await toggle.click({ force: true });
       }
+      await expect(toggle).toBeChecked({ timeout: 5000 });
+    });
+  }
+
+  /**
+   * Opens Participants Prepare tab, clicks "+ Add participant", fills required participant fields, saves, and verifies listing (OVAC-5263).
+   */
+  async addParticipantInPrepareTab(
+    appointmentId: number | string,
+    participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
+    companyId: number = 1112
+  ) {
+    await test.step(`Add participant "${participant.name} ${participant.surname}" on Prepare Participants tab`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('#council-add-participant-button').or(
+        this.page.getByRole('button', { name: /Add participant|Añadir participante/i })
+      ).first();
+      await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addBtn.click();
+
+      const modal = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(modal).toBeVisible({ timeout: 10000 });
+
+      const dniInput = modal.getByRole('combobox', { name: /Identification No\.|Número de identificación/i })
+        .or(modal.getByRole('textbox', { name: /Identification No\.|Número de identificación/i }))
+        .first();
+      if (participant.dni) {
+        await dniInput.waitFor({ state: 'visible', timeout: 5000 });
+        await dniInput.click();
+        await dniInput.fill(participant.dni);
+      }
+
+      await modal.locator('#participant-name').fill(participant.name);
+      await modal.locator('#participant-surname').fill(participant.surname);
+
+      if (participant.zipcode && await modal.locator('#participant-zipcode').isVisible({ timeout: 2000 }).catch(() => false)) {
+        await modal.locator('#participant-zipcode').fill(participant.zipcode);
+      }
+      if (participant.phone && await modal.locator('#participant-phone').isVisible({ timeout: 2000 }).catch(() => false)) {
+        await modal.locator('#participant-phone').fill(participant.phone);
+      }
+
+      await modal.locator('#participant-email').fill(participant.email);
+
+      const saveBtn = modal.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+
+      await expect(modal).toBeHidden({ timeout: 10000 });
+      await expect(this.page.getByRole('heading', { name: new RegExp(participant.name, 'i') }).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(participant.email).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Opens Consents (Steps of the procedure) Prepare tab, adds a consent step, and clicks Continue to save changes (OVAC-5148).
+   */
+  async addConsentAndContinueInPrepareTab(appointmentId: number | string, consentTitle: string, companyId: number = 1112) {
+    await test.step(`Add consent "${consentTitle}" on Prepare Consents tab and Continue`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button[aria-label*="Add" i], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
       await this.page.waitForTimeout(500);
+
+      // Select Informative / Consents step type card inside Add procedure step dialog
+      const typePicker = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const informativeCard = typePicker.locator('p, span, div, button')
+        .filter({ hasText: /^Informative$|^Informativo$|^Consents$|^Consentimientos$/i })
+        .first();
+      if (await informativeCard.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await informativeCard.click();
+        await this.page.waitForTimeout(500);
+      }
+
+      const editorDrawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const titleInput = editorDrawer.locator('#agenda-editor-title-input')
+        .or(editorDrawer.getByRole('textbox', { name: /Title|Título/i }))
+        .first();
+      await titleInput.waitFor({ state: 'visible', timeout: 10000 });
+      await titleInput.fill(consentTitle);
+
+      const saveBtn = editorDrawer.getByRole('button', { name: /^Save$|^Ok$|^Guardar$|^Aceptar$/i }).first();
+      await saveBtn.click();
+      await expect(titleInput).toBeHidden({ timeout: 10000 });
+
+      await expect(this.page.getByText(consentTitle).first()).toBeVisible({ timeout: 10000 });
+
+      const continueBtn = this.page.locator('#ordenDelDiaNext').or(this.page.getByRole('button', { name: /^Continue$|^Continuar$/i })).first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/documentation/i, { timeout: 15000 });
+    });
+  }
+
+  /**
+   * Opens Documentation Prepare tab, creates a new documentation section with attachment, and verifies it is listed (OVAC-5154).
+   */
+  async addDocumentInPrepareDocumentationTab(
+    appointmentId: number | string,
+    docTitle: string,
+    filePath: string,
+    expectedFileToken: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Add new document "${docTitle}" on Prepare Documentation tab`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
+      await addDocBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addDocBtn.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      const titleInput = drawer.getByRole('textbox', { name: /Title|Título/i }).first();
+      await titleInput.waitFor({ state: 'visible', timeout: 5000 });
+      await titleInput.fill(docTitle);
+
+      const optionalBtn = drawer.getByRole('button', { name: /^Optional$|^Opcional$/i }).first();
+      if (await optionalBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await optionalBtn.click();
+      }
+
+      const attachmentsTab = drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+      await attachmentsTab.click();
+      await this.page.waitForTimeout(400);
+
+      const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
+      await fileInput.setInputFiles(filePath);
+      await expect(drawer.getByText(new RegExp(expectedFileToken, 'i')).first()).toBeVisible({ timeout: 15000 });
+
+      const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(drawer).toBeHidden({ timeout: 15000 });
+
+      await expect(this.page.getByText(docTitle).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Opens the live appointment room and verifies the Observations modal opens automatically showing the appointment's observations text (OVAC-5833).
+   */
+  async verifyObservationsModalOnEnteringRoom(
+    appointmentId: number | string,
+    expectedObservations: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Verify Observations modal pops open automatically in live room for appointment #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      const obsDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-root:visible')
+        .filter({ hasText: /Observations|Observaciones/i })
+        .first();
+      await expect(obsDialog).toBeVisible({ timeout: 15000 });
+      await expect(obsDialog).toContainText(expectedObservations, { timeout: 10000 });
     });
   }
 

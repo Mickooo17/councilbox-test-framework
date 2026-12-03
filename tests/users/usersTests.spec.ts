@@ -757,4 +757,15 @@ f.test.describe('Users - Details Page Tests', () => {
             await UserApiHelper.deleteUser(request, created.id).catch(() => {});
         }
     });
+
+    f.test('The administrator has the ability to create new users @OVAC-5155 @regression', async ({ usersPage }) => {
+        const userData = DataGenerator.randomUserData();
+        await usersPage.navigateToUsers();
+
+        try {
+            await usersPage.verifyAdminCreateUserWithRequiredValidationAndEntities(userData, 'Grupo Castelar');
+        } finally {
+            await usersPage.deleteUserByEmailViaApi(userData.email).catch(() => {});
+        }
+    });
 });

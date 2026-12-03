@@ -1227,4 +1227,142 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyPrepareRoomAndMarkTestRemovedFromGrid();
   });
 
+  test("The user is able to 'Add participant+' - Participants tab @OVAC-5263 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    try {
+      const ts = Date.now().toString().slice(-5);
+      const dniDigits = Math.floor(10000000 + Math.random() * 89999999);
+      const validDni = `${dniDigits}${'TRWAGMYFPDXBNJZSQVHLCKE'[dniDigits % 23]}`;
+      await appointmentsPage.addParticipantInPrepareTab(created.id, {
+        name: `AddedPart${ts}`,
+        surname: 'Tester',
+        email: `added.part.${ts}@councilbox.com`,
+        dni: validDni,
+        phone: '61234567',
+        zipcode: '71000',
+      });
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test("The user is able to save all changes by clicking on the 'Continue' button - Consents tab @OVAC-5148 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    try {
+      await appointmentsPage.addConsentAndContinueInPrepareTab(created.id, `Consent Continue ${Date.now()}`);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('The user is able to Add new document - Documentation tab @OVAC-5154 @regression', async ({
+    appointmentsPage,
+    request,
+  }, testInfo) => {
+    const fs = await import('fs');
+    const pdfPath = testInfo.outputPath('prepare-doc-add.pdf');
+    fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    try {
+      await appointmentsPage.addDocumentInPrepareDocumentationTab(
+        created.id,
+        `Doc Folder ${Date.now()}`,
+        pdfPath,
+        'prepare-doc-add'
+      );
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('Even if procedure is rigid, we should still be able to select "Trial meeting" option when creating the appointment @OVAC-5759 @regression', async ({
+    appointmentsPage,
+    proceduresPage,
+    page,
+    request,
+  }) => {
+    test.slow();
+    const procTitle = `RigidTrial_${Date.now()}`;
+    let rigidProcId: string | number | undefined;
+    let appointmentId: number | undefined;
+
+    try {
+      await proceduresPage.navigateToProcedures();
+      await proceduresPage.openCreateProcedureDrawer();
+      await proceduresPage.selectVideoAppointmentProcedure();
+      await proceduresPage.fillProcedureDetails({ name: procTitle, description: 'Rigid procedure for Trial meeting test' });
+      await proceduresPage.clickContinue();
+      await proceduresPage.clickContinue();
+      await proceduresPage.selectNavigationType('Linear');
+      await proceduresPage.advanceToReviewTab();
+      await proceduresPage.publishProcedure();
+
+      await proceduresPage.navigateToProcedures();
+      await proceduresPage.openProcedureFromList(procTitle);
+      const idMatch = page.url().match(/\/procedures\/(?:edit\/)?(\d+)/i);
+      rigidProcId = idMatch?.[1];
+      expect(rigidProcId, `Expected numeric procedure ID in URL ${page.url()}`).toBeTruthy();
+
+      const created = await AppointmentApiHelper.createAppointment(request, {
+        companyId: 1112,
+        procedureId: Number(rigidProcId),
+        procedureTitle: procTitle,
+      });
+      appointmentId = created.id;
+
+      await appointmentsPage.verifyTrialMeetingSelectableForRigidProcedure(created.id, 1112);
+    } finally {
+      if (appointmentId) {
+        await AppointmentApiHelper.cancelAppointment(request, appointmentId).catch(() => {});
+      }
+      if (rigidProcId) {
+        await proceduresPage.deleteProceduresByIdsViaApi(request, [rigidProcId]).catch(() => {});
+      } else {
+        await proceduresPage.deleteProcedureByNameViaApi(request, procTitle).catch(() => {});
+      }
+    }
+  });
+
+  test('Verify Observations modal on accessing appointment room @OVAC-5833 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const obsText = `Auto Room Observations 5833 ${Date.now()}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+      dateStart: new Date(Date.now() + 2 * 60 * 1000),
+      observations: obsText,
+    });
+
+    try {
+      await appointmentsPage.verifyObservationsModalOnEnteringRoom(created.id, obsText, 1112);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
 });

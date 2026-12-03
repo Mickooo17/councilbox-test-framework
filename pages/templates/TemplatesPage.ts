@@ -365,4 +365,33 @@ export class TemplatesPage extends BasePage {
             await expect(btn).toHaveAttribute('href', /.*drafts.*/i);
         });
     }
+
+    /**
+     * Inside the open Upload Template modal, verifies an active template is found while a disabled template yields no match (OVAC-5520).
+     */
+    async verifyOnlyActiveTemplateShownInUploadModal(activeTemplateName: string, inactiveTemplateName: string) {
+        await test.step(`Verify active "${activeTemplateName}" appears and inactive "${inactiveTemplateName}" is hidden in Upload Template modal`, async () => {
+            const templateModal = this.page.locator('.MuiDialog-root:visible, .MuiDrawer-root:visible, [role="dialog"]:visible').last();
+            await expect(templateModal).toBeVisible({ timeout: 10000 });
+
+            const searchInput = templateModal.getByRole('textbox', { name: /Search|Buscar/i })
+                .or(templateModal.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i], input[type="text"]'))
+                .first();
+            await searchInput.waitFor({ state: 'visible', timeout: 10000 });
+
+            // 1. Search active template -> must be listed
+            await searchInput.fill(activeTemplateName);
+            await this.page.waitForTimeout(800);
+            await expect(templateModal.getByText(activeTemplateName, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+
+            // 2. Search disabled template -> must NOT appear in results list (ignore search input value!)
+            await searchInput.fill(inactiveTemplateName);
+            await this.page.waitForTimeout(800);
+            const resultList = templateModal.locator('table tbody, ul, [role="list"], div').filter({ hasText: inactiveTemplateName }).filter({ hasNot: searchInput });
+            // Check explicit clickable result rows/items excluding input itself
+            const matchingResultItem = templateModal.locator('tbody tr, li, [role="listitem"], [role="button"], button, p, span')
+                .filter({ hasText: inactiveTemplateName });
+            await expect(matchingResultItem).toHaveCount(0, { timeout: 5000 });
+        });
+    }
 }

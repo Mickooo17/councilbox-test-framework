@@ -393,4 +393,64 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
     f.test('The "Consumptions" section is presented within the "Details" tab on the institutions page @OVAC-4910 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyConsumptionsSectionInDetailsTab(1112);
     });
+
+    f.test('User is not able to Add entity with invalid Zip code input - Entities section @OVAC-5266 @regression', async ({ institutionsPage }) => {
+        f.test.fail(true, 'Bug v8.8.2: Zip code field accepts invalid input "test" without validation error and creates the entity');
+        const instData = DataGenerator.randomInstitutionData();
+        try {
+            await institutionsPage.verifyAddEntityInvalidZipCode(instData, 'test', 1112);
+        } finally {
+            await institutionsPage.deleteInstitution(instData.name).catch(() => {});
+        }
+    });
+
+    f.test('The user is able to change Entity logo - Entities section @OVAC-5262 @regression', async ({ institutionsPage }, testInfo) => {
+        f.test.slow();
+        const fs = await import('fs');
+        const zlib = await import('zlib');
+
+        // Build a valid 320x100 RGB PNG matching the minimum 300x96px requirement
+        const width = 320;
+        const height = 100;
+        const crcTable = new Uint32Array(256).map((_, n) => {
+            let c = n;
+            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+            return c >>> 0;
+        });
+        const crc32 = (buf: Buffer) => {
+            let c = 0xffffffff;
+            for (const b of buf) c = crcTable[(c ^ b) & 0xff]! ^ (c >>> 8);
+            return (c ^ 0xffffffff) >>> 0;
+        };
+        const chunk = (type: string, data: Buffer) => {
+            const len = Buffer.alloc(4); len.writeUInt32BE(data.length, 0);
+            const t = Buffer.from(type, 'ascii');
+            const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data])), 0);
+            return Buffer.concat([len, t, data, crc]);
+        };
+        const ihdr = Buffer.alloc(13);
+        ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+        ihdr[8] = 8; ihdr[9] = 2; // 8-bit RGB
+        const raw = Buffer.alloc(height * (1 + width * 3), 0x44);
+        for (let y = 0; y < height; y++) raw[y * (1 + width * 3)] = 0;
+        const png = Buffer.concat([
+            Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+            chunk('IHDR', ihdr),
+            chunk('IDAT', zlib.deflateSync(raw)),
+            chunk('IEND', Buffer.alloc(0)),
+        ]);
+        const logoPath = testInfo.outputPath('entity-logo-320x100.png');
+        fs.writeFileSync(logoPath, png);
+
+        const instData = DataGenerator.randomInstitutionData();
+        await institutionsPage.navigateToInstitutions();
+        await institutionsPage.createInstitution(instData);
+        await institutionsPage.verifySuccessAlert();
+
+        try {
+            await institutionsPage.verifyEntityLogoUploadOnEntity(instData.name, logoPath);
+        } finally {
+            await institutionsPage.deleteInstitution(instData.name).catch(() => {});
+        }
+    });
 });

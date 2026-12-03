@@ -1017,4 +1017,24 @@ test.describe('Procedures - Consents & Validation Tests', () => {
     test('Verify the "Document screenshot" step type shows its label in the procedure and appointment views @OVAC-6093 @regression', async ({ proceduresPage }) => {
         await proceduresPage.verifyDocumentScreenshotStepLabel(`Screenshot Step ${Date.now()}`);
     });
+
+    test('The super administrator/administrator has the ability to duplicate existing procedures - Procedures @OVAC-5517 @regression', async ({ proceduresPage, request }) => {
+        test.slow();
+        const sourceData = DataGenerator.randomProcedureData();
+        const created = await proceduresPage.createProcedureViaApi(request, {
+            title: sourceData.name,
+            description: sourceData.description,
+            companyId: 1112,
+        });
+
+        let duplicatedTitles: string[] = [];
+        try {
+            duplicatedTitles = await proceduresPage.duplicateProcedureAndVerify(sourceData.name);
+        } finally {
+            await proceduresPage.deleteProceduresByIdsViaApi(request, [created.id]).catch(() => {});
+            for (const title of duplicatedTitles) {
+                await proceduresPage.deleteProcedureByNameViaApi(request, title).catch(() => {});
+            }
+        }
+    });
 });
