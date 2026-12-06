@@ -66,8 +66,14 @@ export class TemplatesPage extends BasePage {
             await this.templateNameInput.fill(data.name);
 
             if (await this.contentEditor.isVisible({ timeout: 2000 }).catch(() => false)) {
-                await this.contentEditor.click();
-                await this.page.keyboard.type(data.content);
+                await this.dismissToastOrModal();
+                const richEditor = this.page.locator('#draft-editor-text[contenteditable="true"], #draft-editor-text').or(this.contentEditor).first();
+                await richEditor.scrollIntoViewIfNeeded().catch(() => {});
+                await richEditor.fill(data.content);
+                if (!(await richEditor.innerText().catch(() => '')).includes(data.content)) {
+                    await richEditor.evaluate(el => (el as HTMLElement).focus());
+                    await this.page.keyboard.type(data.content);
+                }
             }
 
             // Select template category/type

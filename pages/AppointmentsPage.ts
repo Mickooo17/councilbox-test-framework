@@ -1488,18 +1488,23 @@ export class AppointmentsPage extends BasePage {
   }
 
   /**
-   * Verifies "Trial meeting" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5759).
+   * Verifies a given toggle option on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure.
    */
-  async verifyTrialMeetingSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
-    await test.step(`Verify "Trial meeting" toggle is selectable on Configuration tab for appointment #${appointmentId}`, async () => {
+  async verifyConfigOptionSelectableForRigidProcedure(
+    appointmentId: number | string,
+    optionPattern: RegExp,
+    optionName: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Verify "${optionName}" toggle is selectable on Configuration tab for appointment #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
 
-      const trialLabel = this.page.getByText(/Trial meeting|Cita de prueba/i).first();
-      await expect(trialLabel).toBeVisible({ timeout: 10000 });
+      const label = this.page.getByText(optionPattern).first();
+      await expect(label).toBeVisible({ timeout: 10000 });
 
-      const trialContainer = trialLabel.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]');
-      const toggle = trialContainer.locator('input[type="checkbox"], input[role="switch"]').first();
+      const container = label.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]');
+      const toggle = container.locator('input[type="checkbox"], input[role="switch"]').first();
       await expect(toggle).toBeAttached({ timeout: 10000 });
       await expect(toggle).toBeEnabled({ timeout: 5000 });
 
@@ -1512,6 +1517,30 @@ export class AppointmentsPage extends BasePage {
       }
       await expect(toggle).toBeChecked({ timeout: 5000 });
     });
+  }
+
+  /**
+   * Verifies "Trial meeting" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5759).
+   */
+  async verifyTrialMeetingSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
+    await this.verifyConfigOptionSelectableForRigidProcedure(
+      appointmentId,
+      /Trial meeting|Cita de prueba/i,
+      'Trial meeting',
+      companyId
+    );
+  }
+
+  /**
+   * Verifies "Read-only mode" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5761).
+   */
+  async verifyReadOnlyModeSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
+    await this.verifyConfigOptionSelectableForRigidProcedure(
+      appointmentId,
+      /Read-only mode|Read only mode|Modo solo lectura/i,
+      'Read-only mode',
+      companyId
+    );
   }
 
   /**
@@ -1613,8 +1642,8 @@ export class AppointmentsPage extends BasePage {
   async addDocumentInPrepareDocumentationTab(
     appointmentId: number | string,
     docTitle: string,
-    filePath: string,
-    expectedFileToken: string,
+    filePath?: string,
+    expectedFileToken?: string,
     companyId: number = 1112
   ) {
     await test.step(`Add new document "${docTitle}" on Prepare Documentation tab`, async () => {
@@ -1637,13 +1666,17 @@ export class AppointmentsPage extends BasePage {
         await optionalBtn.click();
       }
 
-      const attachmentsTab = drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
-      await attachmentsTab.click();
-      await this.page.waitForTimeout(400);
+      if (filePath) {
+        const attachmentsTab = drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+        await attachmentsTab.click();
+        await this.page.waitForTimeout(400);
 
-      const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
-      await fileInput.setInputFiles(filePath);
-      await expect(drawer.getByText(new RegExp(expectedFileToken, 'i')).first()).toBeVisible({ timeout: 15000 });
+        const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
+        await fileInput.setInputFiles(filePath);
+        if (expectedFileToken) {
+          await expect(drawer.getByText(new RegExp(expectedFileToken, 'i')).first()).toBeVisible({ timeout: 15000 });
+        }
+      }
 
       const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
       await saveBtn.click();
@@ -1668,6 +1701,335 @@ export class AppointmentsPage extends BasePage {
         .first();
       await expect(obsDialog).toBeVisible({ timeout: 15000 });
       await expect(obsDialog).toContainText(expectedObservations, { timeout: 10000 });
+    });
+  }
+
+  private async selectTemplateInUploadModal(templateName: string) {
+    const templateDialog = this.page.locator('.MuiDialog-root:visible, [role="dialog"]:visible').last();
+    await expect(templateDialog).toBeVisible({ timeout: 10000 });
+
+    const searchInput = templateDialog.getByRole('textbox', { name: /Search|Buscar/i })
+      .or(templateDialog.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i], input[type="text"]'))
+      .first();
+    if (await searchInput.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await searchInput.fill(templateName);
+      await this.page.waitForTimeout(700);
+    }
+
+    const tplItem = templateDialog.getByText(templateName, { exact: false }).last();
+    await tplItem.waitFor({ state: 'visible', timeout: 10000 });
+    await tplItem.click();
+    await this.page.waitForTimeout(500);
+
+    // If modal stays open expecting a confirm/accept button, click it
+    if (await templateDialog.isVisible().catch(() => false)) {
+      const title = await templateDialog.innerText().catch(() => '');
+      if (/Upload template|Subir plantilla/i.test(title)) {
+        const confirmBtn = templateDialog.getByRole('button', { name: /^Accept$|^Select$|^Insert$|^Save$|^Aceptar$|^Seleccionar$/i }).first();
+        if (await confirmBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+          await confirmBtn.click();
+        }
+      }
+    }
+    await this.page.waitForTimeout(600);
+  }
+
+  /**
+   * Edits an existing document section title on Prepare Documentation tab and verifies the new name persists (OVAC-5152).
+   */
+  async editDocumentNameInPrepareDocumentationTab(
+    appointmentId: number | string,
+    initialTitle: string,
+    updatedTitle: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Edit document section "${initialTitle}" to "${updatedTitle}" on Prepare Documentation tab`, async () => {
+      await this.addDocumentInPrepareDocumentationTab(appointmentId, initialTitle, undefined, undefined, companyId);
+      await this.page.waitForTimeout(800);
+
+      const sectionHeader = this.page.locator('div')
+        .filter({ has: this.page.getByText(initialTitle, { exact: true }) })
+        .filter({ has: this.page.locator('button[aria-label="button"], button:has(.ri-more-2-fill), button:has(.ri-more-2-line)') })
+        .last();
+      const sectionMenuBtn = sectionHeader.locator('button[aria-label="button"], button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
+      await sectionMenuBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await sectionMenuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const editOption = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Edit$|^Editar$/i)
+        .first();
+      await editOption.waitFor({ state: 'visible', timeout: 5000 });
+      await editOption.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      const titleInput = drawer.getByRole('textbox', { name: /Title|Título/i }).first();
+      await titleInput.waitFor({ state: 'visible', timeout: 5000 });
+      await titleInput.fill(updatedTitle);
+
+      const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(drawer).toBeHidden({ timeout: 15000 });
+
+      await expect(this.page.getByText(updatedTitle).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(initialTitle, { exact: true })).toHaveCount(0, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Attempts to upload the same attachment file twice on Prepare Documentation tab and verifies duplicate prevention (OVAC-5153).
+   */
+  async verifyDuplicateAttachmentBlockedInPrepareDocumentation(
+    appointmentId: number | string,
+    docTitle: string,
+    filePath: string,
+    expectedFileToken: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Verify duplicate attachment "${expectedFileToken}" is blocked on Prepare Documentation tab`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
+      await addDocBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addDocBtn.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      await drawer.getByRole('textbox', { name: /Title|Título/i }).first().fill(docTitle);
+      await drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first().click();
+      await this.page.waitForTimeout(400);
+
+      const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
+      await fileInput.setInputFiles(filePath);
+      const uploadedItems = drawer.getByText(new RegExp(expectedFileToken, 'i'));
+      await expect(uploadedItems.first()).toBeVisible({ timeout: 15000 });
+      const initialCount = await uploadedItems.count();
+
+      // Upload exact same file a second time
+      await fileInput.setInputFiles(filePath);
+      await this.page.waitForTimeout(1200);
+
+      const dupWarning = this.page.locator('[role="alert"], .Toastify__toast--error, [role="status"]')
+        .filter({ hasText: /already|duplicate|existe|duplicado|same|mismo|error/i })
+        .first();
+      const hasDupWarning = await dupWarning.isVisible({ timeout: 2500 }).catch(() => false);
+      const finalCount = await uploadedItems.count();
+
+      expect(hasDupWarning || finalCount === initialCount, `Expected duplicate warning or attachment count to stay ${initialCount}, got count=${finalCount}`).toBe(true);
+    });
+  }
+
+  /**
+   * Switches to Calendar Day view (selecting targetDate if provided) and verifies an appointment chip displays ONLY the first participant (OVAC-5680).
+   */
+  async verifyOnlyFirstParticipantOnCalendarChip(
+    firstParticipantName: string,
+    secondParticipantName: string,
+    companyId: number = 1112,
+    targetDate?: Date
+  ) {
+    await test.step(`Verify Calendar chip shows only "${firstParticipantName}" and excludes "${secondParticipantName}"`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.switchToCalendarView();
+
+      if (targetDate) {
+        const dayLabel = new Intl.DateTimeFormat('en-US', {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        }).format(targetDate);
+        const targetDayBtn = this.page.getByRole('button', { name: dayLabel }).first();
+        if (await targetDayBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+          const isPressed = await targetDayBtn.getAttribute('aria-pressed');
+          if (isPressed !== 'true') {
+            await targetDayBtn.click({ force: true });
+            await this.page.waitForTimeout(1000);
+          }
+        }
+      }
+
+      const chip = this.page.locator('.rbc-event, [class*="event"], [class*="calendar-event"], [class*="appointment-card"], [class*="fc-event"], [role="button"]')
+        .filter({ hasText: new RegExp(firstParticipantName, 'i') })
+        .first();
+      await expect(chip).toBeVisible({ timeout: 15000 });
+      await expect(chip).toContainText(new RegExp(firstParticipantName, 'i'));
+      await expect(chip).not.toContainText(new RegExp(secondParticipantName, 'i'));
+    });
+  }
+
+  /**
+   * Clicks Upload Template in Description field on Prepare Details tab, selects a template, and verifies inserted content (OVAC-5268).
+   */
+  async uploadTemplateInPrepareDetailsDescription(
+    appointmentId: number | string,
+    templateName: string,
+    expectedContent: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Upload template "${templateName}" in Prepare Details Description field`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const uploadBtn = this.page.getByRole('button', { name: /Upload template|Subir plantilla/i }).first();
+      await uploadBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await uploadBtn.click();
+
+      await this.selectTemplateInUploadModal(templateName);
+      const editor = this.page.locator('[contenteditable="true"], .ql-editor, .ProseMirror').first();
+      await expect(editor).toContainText(expectedContent, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Opens Add consent form on Prepare Consents tab, uploads a template into content, saves, and verifies consent appears (OVAC-5123).
+   */
+  async uploadTemplateInPrepareConsentForm(
+    appointmentId: number | string,
+    consentTitle: string,
+    templateName: string,
+    expectedContent: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Upload template "${templateName}" inside Add consent form on Prepare Consents tab`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
+      await this.page.waitForTimeout(400);
+
+      const typePicker = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const informativeCard = typePicker.locator('p, span, div, button')
+        .filter({ hasText: /^Informative$|^Informativo$/i })
+        .first();
+      await informativeCard.waitFor({ state: 'visible', timeout: 5000 });
+      await informativeCard.click();
+      await this.page.waitForTimeout(500);
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const titleInput = drawer.locator('#agenda-editor-title-input')
+        .or(drawer.getByRole('textbox', { name: /Title|Título/i }))
+        .first();
+      await titleInput.waitFor({ state: 'visible', timeout: 10000 });
+      await titleInput.fill(consentTitle);
+
+      const uploadBtn = drawer.getByRole('button', { name: /Upload template|Subir plantilla/i }).first();
+      await uploadBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await uploadBtn.click();
+
+      await this.selectTemplateInUploadModal(templateName);
+
+      // Selecting a template inside Add consent creates/adds the step directly (titled by the template or consentTitle)
+      const addedStepCard = this.page.getByRole('button', { name: new RegExp(`${templateName}|${consentTitle}`, 'i') }).first();
+      await expect(addedStepCard).toBeVisible({ timeout: 20000 });
+
+      // Expand the newly added step card if needed and confirm the template content is rendered inside the accordion region
+      if ((await addedStepCard.getAttribute('aria-expanded')) !== 'true') {
+        await addedStepCard.click();
+      }
+      await expect(this.page.getByText(expectedContent).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies appointment configuration summary details are shown on Prepare Review page (OVAC-5685).
+   */
+  async verifyConfigurationSummaryOnPrepareReview(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify appointment configuration information on Prepare Review page #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      await expect(this.page.getByText(/Security|Seguridad/i).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(/Access with personal identification|Acceso con identificación/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(this.page.getByText(/Notification|Notificación/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(this.page.getByText(/Signature|Firma/i).first()).toBeVisible({ timeout: 5000 });
+    });
+  }
+
+  private async openAssignedAgentDropdown(appointmentId: number | string, companyId: number = 1112) {
+    await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+    await this.dismissToastOrModal();
+
+    const agentCombo = this.page.getByText(/Assigned agent|Agente asignado/i).first()
+      .locator('xpath=ancestor::div[contains(@class,"cbx-inputText") or contains(@class,"MuiFormControl")][1]')
+      .locator('[role="combobox"], input')
+      .first();
+    await agentCombo.waitFor({ state: 'visible', timeout: 10000 });
+    await agentCombo.click({ force: true });
+    await this.page.waitForTimeout(400);
+  }
+
+  /**
+   * Opens Assigned agent dropdown on Prepare Details tab and returns all visible option labels (OVAC-5682, OVAC-5686).
+   */
+  async getAssignedAgentOptionsInPrepareDetails(appointmentId: number | string, companyId: number = 1112): Promise<string[]> {
+    return await test.step(`Read Assigned agent options in Prepare Details for #${appointmentId}`, async () => {
+      await this.openAssignedAgentDropdown(appointmentId, companyId);
+
+      const options = this.page.locator('[role="listbox"] [role="option"], [role="option"]');
+      await options.first().waitFor({ state: 'visible', timeout: 5000 });
+      const labels = (await options.allInnerTexts()).map(t => t.trim()).filter(Boolean);
+      await this.page.keyboard.press('Escape');
+      return labels;
+    });
+  }
+
+  /**
+   * Selects a valid Professional/Admin-Professional/Agent from Assigned agent dropdown on Prepare Details and saves (OVAC-5686).
+   */
+  async assignAgentInPrepareDetails(appointmentId: number | string, agentPattern: RegExp, companyId: number = 1112) {
+    await test.step(`Select assigned agent matching ${agentPattern} on Prepare Details`, async () => {
+      await this.openAssignedAgentDropdown(appointmentId, companyId);
+
+      const targetOpt = this.page.locator('[role="listbox"] [role="option"], [role="option"]').filter({ hasText: agentPattern }).first();
+      await expect(targetOpt).toBeVisible({ timeout: 5000 });
+      const chosenText = (await targetOpt.innerText()).trim();
+      await targetOpt.click();
+      await this.page.waitForTimeout(400);
+
+      await this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }).first().click();
+      await this.page.waitForURL(/\/prepare\/participants/i, { timeout: 10000 });
+      await this.page.getByText(/^Details$|^Detalles$/i).first().click();
+      await this.page.waitForURL(/\/prepare\/details/i, { timeout: 10000 });
+      const persistedCombo = this.page.getByRole('combobox', { name: /Assigned agent|Agente asignado/i }).first();
+      await expect(persistedCombo).toHaveValue(chosenText, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Cancels an appointment using the header 3-dots menu inside Prepare view (OVAC-5071).
+   */
+  async cancelAppointmentFromPrepareHeaderMenu(appointmentId: number | string, observations: string, companyId: number = 1112) {
+    await test.step(`Cancel appointment #${appointmentId} from Prepare header 3-dots menu`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const headerMenuBtn = this.page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
+      await headerMenuBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await headerMenuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const cancelOption = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/Cancel the appointment|Cancel appointment|Cancelar cita/i)
+        .first();
+      await cancelOption.waitFor({ state: 'visible', timeout: 5000 });
+      await cancelOption.click();
+
+      const cancelDialog = this.page.locator('[role="dialog"]:visible').last();
+      await expect(cancelDialog).toBeVisible({ timeout: 10000 });
+
+      const obsInput = cancelDialog.getByRole('textbox').last();
+      await obsInput.fill(observations);
+
+      const acceptBtn = cancelDialog.getByRole('button', { name: /^Accept$|^Confirm$|^Aceptar$/i }).first();
+      await acceptBtn.click();
+      await expect(cancelDialog).toBeHidden({ timeout: 15000 });
     });
   }
 
