@@ -1,4 +1,5 @@
 import { Page, Locator, expect, test } from '@playwright/test';
+import * as path from 'path';
 import { BasePage } from '../BasePage';
 import { DataGenerator } from '../../utils/DataGenerator';
 import { MESSAGES } from '../../utils/Constants';
@@ -281,6 +282,37 @@ export class SupportPage extends BasePage {
             // Verify allowed formats informational text is present
             const admittedFormatsText = this.page.locator('text=/Admitted formats|Formatos admitidos/i').first();
             await expect(admittedFormatsText).toBeVisible({ timeout: 5000 });
+        });
+    }
+
+    /**
+     * Attaches a valid file in Support modal, verifies it appears, deletes it via the X/remove control,
+     * and confirms it is removed (OVAC-5166).
+     */
+    async attachAndDeleteFileInSupportModal(filePath: string = 'test-data/test-logo.png', expectedFileToken: string = 'test-logo') {
+        await test.step(`Attach and remove file "${expectedFileToken}" in Support modal`, async () => {
+            const fileInput = this.page.locator('input#raised-button-file-upload-button-support-modal, input[type="file"]').first();
+            await expect(fileInput).toBeAttached({ timeout: 10000 });
+            await fileInput.setInputFiles(path.resolve(filePath));
+
+            const attachedLabel = this.supportModal.getByText(new RegExp(expectedFileToken, 'i')).first();
+            await expect(attachedLabel).toBeVisible({ timeout: 10000 });
+
+            // Open the attachment item's 3-dots actions menu (exclude the dialog #modal-close button) and click Delete
+            const actionsBtn = attachedLabel
+                .locator('xpath=ancestor::div[.//button][1]')
+                .locator('button:not(#modal-close), [role="button"]')
+                .last();
+            await actionsBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await actionsBtn.click();
+
+            const deleteOpt = this.page.getByRole('button', { name: /^Delete$|^Eliminar$/i })
+                .or(this.page.locator('[role="menuitem"], .MuiPopover-paper:visible *').filter({ hasText: /^Delete$|^Eliminar$/i }))
+                .last();
+            await deleteOpt.waitFor({ state: 'visible', timeout: 5000 });
+            await deleteOpt.click();
+
+            await expect(attachedLabel).toBeHidden({ timeout: 10000 });
         });
     }
 }

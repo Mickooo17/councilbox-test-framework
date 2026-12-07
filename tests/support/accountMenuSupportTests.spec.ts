@@ -47,4 +47,15 @@ f.test.describe('Account Menu - Support Modal Tests', () => {
         // 3. Close modal
         await supportPage.closeSupportModal();
     });
+
+    f.test('User is able to delete just added files in the Send message form @OVAC-5166 @regression', async ({ supportPage }) => {
+        // 1. Open Support modal from user menu
+        await supportPage.openSupportModalFromUserMenu();
+
+        // 2. Attach a file, verify it appears, and delete it using the remove icon
+        await supportPage.attachAndDeleteFileInSupportModal('test-data/test-logo.png', 'test-logo');
+
+        // 3. Close modal
+        await supportPage.closeSupportModal();
+    });
 });

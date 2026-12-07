@@ -1617,4 +1617,126 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
+  test('Verify Spain is excluded from the country list when "European Document (CUE)" is selected during appointment creation and management - Participant @OVAC-5616 @regression', async ({
+    appointmentsPage,
+    browser,
+  }) => {
+    const publicContext = await browser.newContext();
+    const publicPage = await publicContext.newPage();
+    try {
+      await appointmentsPage.verifyPublicBookingSpainExcludedForCUE(publicPage, 1112, 3955);
+    } finally {
+      await publicContext.close();
+    }
+  });
+
+  test('The user is able not able to request prior appointment for the meeting without populating "TIN" field @OVAC-5525 @regression', async ({
+    appointmentsPage,
+    browser,
+  }) => {
+    const publicContext = await browser.newContext();
+    const publicPage = await publicContext.newPage();
+    try {
+      await appointmentsPage.verifyPublicBookingRequiresTinField(publicPage, 1112, 3955);
+    } finally {
+      await publicContext.close();
+    }
+  });
+
+  const runWithLinearProcedureAndDocAppointment = async (
+    procPrefix: string,
+    docTitle: string,
+    proceduresPage: any,
+    page: any,
+    request: any,
+    verifyCallback: (appointmentId: number) => Promise<void>
+  ) => {
+    const procTitle = `${procPrefix}_${Date.now()}`;
+    let linearProcId: string | number | undefined;
+    let appointmentId: number | undefined;
+
+    try {
+      await proceduresPage.navigateToProcedures();
+      await proceduresPage.openCreateProcedureDrawer();
+      await proceduresPage.selectVideoAppointmentProcedure();
+      await proceduresPage.fillProcedureDetails({ name: procTitle, description: `Linear doc procedure for ${procPrefix}` });
+      await proceduresPage.clickContinue();
+      await proceduresPage.clickContinue();
+      await proceduresPage.selectNavigationType('Linear');
+
+      const match = page.url().match(/\/procedures\/(?:edit\/)?(\d+)/i);
+      linearProcId = match?.[1];
+      expect(linearProcId, `Expected numeric procedure ID in URL ${page.url()}`).toBeTruthy();
+
+      await page.goto(page.url().replace(/\/consents.*/i, '/documentation'), { waitUntil: 'networkidle' });
+      await proceduresPage.createDocumentationFolder(docTitle);
+
+      await page.goto(page.url().replace(/\/documentation.*/i, '/review'), { waitUntil: 'networkidle' });
+      await proceduresPage.publishProcedure();
+
+      const created = await AppointmentApiHelper.createAppointment(request, {
+        companyId: 1112,
+        procedureId: Number(linearProcId),
+        procedureTitle: procTitle,
+        dateStart: new Date(Date.now() + 2 * 60 * 1000),
+        observations: '',
+      });
+      appointmentId = created.id;
+
+      await verifyCallback(created.id);
+    } finally {
+      if (appointmentId) {
+        await AppointmentApiHelper.cancelAppointment(request, appointmentId).catch(() => {});
+      }
+      if (linearProcId) {
+        await proceduresPage.deleteProceduresByIdsViaApi(request, [linearProcId]).catch(() => {});
+      } else {
+        await proceduresPage.deleteProcedureByNameViaApi(request, procTitle).catch(() => {});
+      }
+    }
+  };
+
+  test('Documentation from the procedure cannot be changed during that appointment [Linear navigation procedure] @OVAC-5695 @regression', async ({
+    appointmentsPage,
+    proceduresPage,
+    page,
+    request,
+  }) => {
+    test.slow();
+    const procDocTitle = `ProcDoc_${Date.now()}`;
+    await runWithLinearProcedureAndDocAppointment('LinearDocRO', procDocTitle, proceduresPage, page, request, (apptId) =>
+      appointmentsPage.verifyProcedureDocCannotBeEditedInLiveRoom(apptId, procDocTitle, 1112)
+    );
+  });
+
+  test('The administrator is able to add new documentation during the appointment [Linear navigation procedure] @OVAC-5693 @regression', async ({
+    appointmentsPage,
+    proceduresPage,
+    page,
+    request,
+  }) => {
+    test.slow();
+    const procDocTitle = `BaseDoc_${Date.now()}`;
+    const newApptDocTitle = `ApptDoc_${Date.now()}`;
+    await runWithLinearProcedureAndDocAppointment('LinearDocAdd', procDocTitle, proceduresPage, page, request, (apptId) =>
+      appointmentsPage.addNewDocumentationInLiveRoom(apptId, newApptDocTitle, 1112)
+    );
+  });
+
+  test("The user is able to save all changes by clicking on the 'Continue' button - Configuration tab @OVAC-5171 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+    });
+
+    try {
+      await appointmentsPage.saveConfigurationChangesAndContinueToReview(created.id, 1112);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
 });

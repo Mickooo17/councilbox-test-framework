@@ -1,6 +1,6 @@
 import { Page, Locator, expect, test } from '@playwright/test';
 import { BasePage } from './BasePage';
-import { resolveCompanyUrl } from '../utils/UrlHelper';
+import { resolveCompanyUrl, resolveOriginUrl } from '../utils/UrlHelper';
 
 export interface CanceledAppointmentDetailsExpected {
   status?: string;
@@ -2629,6 +2629,200 @@ export class AppointmentsPage extends BasePage {
       await expect(menuPopover).toContainText(/Participants|Participantes/i);
       await expect(menuPopover).not.toContainText(/Prepare room|Mark as test appointment|Preparar sala|Marcar como cita de prueba/i);
       await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Opens public appointment booking Step 4 (Personal details) on a fresh unauthenticated page.
+   */
+  private async openPublicBookingPersonalDetailsStep(
+    publicPage: Page,
+    companyId: number = 1112,
+    procedureId: number = 3955
+  ) {
+    await publicPage.goto(`${resolveOriginUrl()}/appointmentform/new/company/${companyId}/procedure/${procedureId}/date`, {
+      waitUntil: 'networkidle',
+    });
+
+    // Pick first available future date with slots
+    const todayDay = new Date().getDate();
+    const candidateDays = publicPage.locator('button:visible').filter({ hasText: /^\d{1,2}$/ });
+    const count = await candidateDays.count();
+    let slotPicked = false;
+
+    for (let i = 0; i < count; i++) {
+      const btn = candidateDays.nth(i);
+      const dayText = (await btn.innerText()).trim();
+      const dayNum = Number(dayText);
+      if (!dayNum || dayNum <= todayDay) continue;
+      if (await btn.isDisabled().catch(() => true)) continue;
+
+      await btn.click({ force: true });
+      await publicPage.waitForTimeout(800);
+      const timeSlot = publicPage
+        .locator('button:visible:not([disabled]), div[role="button"]:visible:not([aria-disabled="true"])')
+        .filter({ hasText: /\b\d{2}:\d{2}\b/ })
+        .first();
+      if (await timeSlot.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await timeSlot.click({ force: true });
+        await publicPage.waitForTimeout(300);
+        slotPicked = true;
+        break;
+      }
+    }
+    expect(slotPicked, 'Expected at least one open public booking time slot').toBe(true);
+
+    await publicPage.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+    await expect(publicPage.locator('input:visible').first()).toBeVisible({ timeout: 10000 });
+  }
+
+  /**
+   * Verifies Spain is excluded when "European document + CUE" is selected on public participant booking (OVAC-5616).
+   */
+  async verifyPublicBookingSpainExcludedForCUE(publicPage: Page, companyId: number = 1112, procedureId: number = 3955) {
+    await test.step('Verify Spain is excluded from Country list when CUE is selected on public booking', async () => {
+      await this.openPublicBookingPersonalDetailsStep(publicPage, companyId, procedureId);
+
+      const idContainer = publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root')
+        .filter({ hasText: /Identification|Identificación/i })
+        .first();
+      await idContainer.locator('[role="combobox"], [role="button"], .cbx-inputText-renderValue-container').first().click({ force: true });
+
+      const cueOption = publicPage.locator('[role="option"], li').filter({ hasText: /CUE|European/i }).first();
+      await cueOption.waitFor({ state: 'visible', timeout: 5000 });
+      await cueOption.click();
+      await expect(cueOption).toBeHidden({ timeout: 5000 });
+
+      const countryContainer = publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root')
+        .filter({ hasText: /Country|País/i })
+        .first();
+      await countryContainer.locator('[role="combobox"], [role="button"], .cbx-inputText-renderValue-container').first().click({ force: true });
+
+      const options = publicPage.locator('[role="option"]:visible, li:visible');
+      await expect(options.filter({ hasText: /Austria|Germany|France|Alemania/i }).first()).toBeVisible({ timeout: 5000 });
+      const countryNames = await options.allInnerTexts();
+      expect(countryNames.length, 'Expected EU country options for CUE').toBeGreaterThan(10);
+      expect(countryNames.some(c => /^Spain$|^España$/i.test(c.trim())), 'Spain must be excluded for CUE').toBe(false);
+    });
+  }
+
+  /**
+   * Verifies public booking cannot continue without populating the required TIN / Identification No. field (OVAC-5525).
+   */
+  async verifyPublicBookingRequiresTinField(publicPage: Page, companyId: number = 1112, procedureId: number = 3955) {
+    await test.step('Verify TIN field is mandatory on public booking Step 4', async () => {
+      await this.openPublicBookingPersonalDetailsStep(publicPage, companyId, procedureId);
+
+      const fillByLabel = async (labelPattern: RegExp, value: string) => {
+        const input = publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root')
+          .filter({ hasText: labelPattern })
+          .first()
+          .locator('input')
+          .first();
+        await input.fill(value);
+      };
+
+      await fillByLabel(/^Name|^Nombre/i, 'TestUser');
+      await fillByLabel(/^Surname|^Apellidos?/i, 'Validation');
+      await fillByLabel(/^Zip Code|^Código Postal/i, '28001');
+      await fillByLabel(/Mobile phone|Tel[eé]fono/i, '600112233');
+      await fillByLabel(/E-?mail|Correo/i, `tinvalidation${Date.now()}@test.es`);
+
+      await publicPage.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+
+      const tinContainer = publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root')
+        .filter({ hasText: /Identification No\.|NIF|Número de identificación/i })
+        .first();
+      await expect(tinContainer).toContainText(/Required|Obligatorio/i, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Navigates to live room Documentation tab for a Linear procedure appointment and verifies
+   * inherited procedure documentation only exposes "History" (no Edit/Delete) (OVAC-5695).
+   */
+  async verifyProcedureDocCannotBeEditedInLiveRoom(appointmentId: number | string, procDocTitle: string, companyId: number = 1112) {
+    await test.step(`Verify procedure doc "${procDocTitle}" cannot be edited/deleted in live room #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const docTab = this.page.locator('button[aria-label="Documentation"], [role="tab"]').filter({ hasText: /Documentation|Documentación/i }).first()
+        .or(this.page.locator('button[aria-label="Documentation"]').first());
+      await docTab.waitFor({ state: 'visible', timeout: 15000 });
+      await docTab.click({ force: true });
+
+      const docHeader = this.page.locator('div, p, span, h6').filter({ hasText: new RegExp(`^${procDocTitle}$`) }).first();
+      await expect(docHeader).toBeVisible({ timeout: 10000 });
+
+      const cardDots = docHeader
+        .locator('xpath=ancestor::div[.//button][1]')
+        .locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line), button')
+        .last();
+      await cardDots.click({ force: true });
+
+      const menu = this.page.locator('.MuiPopover-paper:visible, [role="menu"]:visible').last();
+      await expect(menu).toBeVisible({ timeout: 5000 });
+      await expect(menu).toContainText(/History|Historial/i);
+      await expect(menu).not.toContainText(/Edit|Rename|Delete|Editar|Renombrar|Eliminar/i);
+      await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Navigates to live room Documentation tab for a Linear procedure appointment and adds a new documentation section (OVAC-5693).
+   */
+  async addNewDocumentationInLiveRoom(appointmentId: number | string, newDocTitle: string, companyId: number = 1112) {
+    await test.step(`Add new documentation "${newDocTitle}" inside live room #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const docTab = this.page.locator('button[aria-label="Documentation"], [role="tab"]').filter({ hasText: /Documentation|Documentación/i }).first()
+        .or(this.page.locator('button[aria-label="Documentation"]').first());
+      await docTab.waitFor({ state: 'visible', timeout: 15000 });
+      await docTab.click({ force: true });
+
+      const addBtn = this.page.locator('#default-page-button:visible, .MuiFab-root:visible, button:has(.ri-add-line):visible').last();
+      await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addBtn.click({ force: true });
+
+      const titleInput = this.page.locator('#document-editor-title-input:visible').first();
+      await titleInput.waitFor({ state: 'visible', timeout: 10000 });
+      await titleInput.fill(newDocTitle);
+
+      const saveBtn = this.page.locator('#-button-accept:visible, button:visible').filter({ hasText: /^Save$|^Guardar$/i }).last();
+      await saveBtn.evaluate(el => (el as HTMLElement).click());
+      await expect(titleInput).toBeHidden({ timeout: 10000 });
+
+      await expect(this.page.getByText(newDocTitle).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Toggles a configuration switch on Prepare Configuration tab and clicks Continue to save to Review (OVAC-5171).
+   */
+  async saveConfigurationChangesAndContinueToReview(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Toggle option and save Configuration changes via Continue for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const trialLabel = this.page.getByText(/Trial meeting|Cita de prueba/i).first();
+      await trialLabel.waitFor({ state: 'visible', timeout: 10000 });
+      const toggle = trialLabel.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]').locator('input').first();
+      const wasChecked = await toggle.isChecked();
+      await toggle.click({ force: true });
+      await expect(toggle).toBeChecked({ checked: !wasChecked, timeout: 5000 });
+
+      const continueBtn = this.page.locator('#ordenDelDiaNext').or(this.page.getByRole('button', { name: /^Continue|^Continuar/i })).first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/review/i, { timeout: 15000 });
+
+      // Reload configuration page to verify change persisted via Continue
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      const persistedToggle = this.page.getByText(/Trial meeting|Cita de prueba/i).first()
+        .locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]')
+        .locator('input')
+        .first();
+      await expect(persistedToggle).toBeChecked({ checked: !wasChecked, timeout: 10000 });
     });
   }
 }

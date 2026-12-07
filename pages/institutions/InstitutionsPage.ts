@@ -1135,4 +1135,169 @@ export class InstitutionsPage extends BasePage {
             await expect(logoPreview).toBeVisible({ timeout: 10000 });
         });
     }
+
+    /**
+     * Verifies "Maximum time for receiving reservations." field is displayed on Edit Agenda drawer (OVAC-5015).
+     */
+    async verifyMaximumAdvanceTimeOnEditAgenda() {
+        await test.step('Verify Maximum time in advance for opening appointments on Edit Agenda page', async () => {
+            await this.openCompanySettingsSection(/Administration|Administración/i, /^AGENDA$/i);
+            await this.openEditSchedulePeriod();
+
+            const maxAdvanceContainer = this.page
+                .locator('.cbx-inputText-allContainer, .cbx-inputText-container, .MuiFormControl-root')
+                .filter({ hasText: /Maximum time for receiving reservations|Maximum time in advance|Antelación máxima/i })
+                .first();
+            await expect(maxAdvanceContainer).toBeVisible({ timeout: 10000 });
+
+            const maxAdvanceInput = maxAdvanceContainer.locator('input').first();
+            await expect(maxAdvanceInput).toBeVisible({ timeout: 5000 });
+            await expect(maxAdvanceInput).toBeEnabled({ timeout: 5000 });
+            const val = await maxAdvanceInput.inputValue();
+            expect(val, 'Expected numeric maximum advance time value').toMatch(/^\d+$/);
+
+            await this.page.keyboard.press('Escape');
+            await this.page.waitForTimeout(300);
+        });
+    }
+
+    /**
+     * Navigates to Entity Users tab for the given entity ID.
+     */
+    async navigateToEntityUsersTab(entityId: number | string = 1112) {
+        await test.step(`Navigate to Entity #${entityId} Users tab`, async () => {
+            await this.page.goto(resolveCompanyUrl(1112, `entities/edit/${entityId}/general/users`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+            await expect(this.page).toHaveURL(new RegExp(`/entities/edit/${entityId}/general/users`, 'i'), { timeout: 15000 });
+        });
+    }
+
+    /**
+     * Creates a new user from Organization/Entity -> Users -> "+ -> New user" and assigns entity (OVAC-5722).
+     */
+    async createUserFromEntityUsersTab(
+        userData: { name: string; surname: string; phone: string; dni: string; email: string },
+        entityName: string = 'Grupo Castelar'
+    ) {
+        await test.step(`Create user "${userData.email}" from Entity Users tab`, async () => {
+            await this.navigateToEntityUsersTab(1112);
+
+            const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
+            await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await addBtn.click();
+            await this.page.waitForTimeout(400);
+
+            const newUserOpt = this.page.locator('.MuiPopover-paper:visible *, [role="menu"]:visible *')
+                .filter({ hasText: /^New user$|^Nuevo usuario$/i })
+                .first();
+            await newUserOpt.waitFor({ state: 'visible', timeout: 5000 });
+            await newUserOpt.click();
+
+            const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible, .cbx-drawerPanel-container:visible').last();
+            await expect(drawer).toBeVisible({ timeout: 10000 });
+
+            await drawer.getByRole('textbox', { name: /^Name$|^Nombre$/i }).fill(userData.name);
+            await drawer.getByRole('textbox', { name: /^Surname$|^Apellidos?$/i }).fill(userData.surname);
+            // Set country prefix (+34) via the prefix combobox and fill the phone number input next to it
+            const prefixCombo = drawer.getByRole('combobox', { name: /Mobile phone|Teléfono/i });
+            await prefixCombo.click();
+            await prefixCombo.fill('34');
+            const spainOpt = this.page.locator('[role="option"]').filter({ hasText: /34|Spain|España/i }).first();
+            if (await spainOpt.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await spainOpt.click();
+            }
+            const digitsPhone = userData.phone.length < 9 ? `6${Math.floor(10000000 + Math.random() * 89999999)}` : userData.phone;
+            await drawer.getByRole('textbox', { name: /^Campo de texto$|Phone|Teléfono/i }).first().fill(digitsPhone);
+            await drawer.getByRole('textbox', { name: /^DNI$|^NIF$/i }).fill(userData.dni);
+            await drawer.getByRole('textbox', { name: /^E-?mail$|^Correo$/i }).fill(userData.email);
+            await drawer.getByRole('textbox', { name: /^E-?mail$|^Correo$/i }).blur();
+
+            // Assign entity on ENTITIES tab before saving
+            const entitiesTab = drawer.getByRole('tab', { name: /^Entities$|^Entidades$/i }).first();
+            await entitiesTab.click();
+            await this.page.waitForTimeout(600);
+
+            const searchEntityInput = drawer.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]').first();
+            if (await searchEntityInput.isVisible({ timeout: 3000 }).catch(() => false)) {
+                await searchEntityInput.fill(entityName);
+                await this.page.waitForTimeout(800);
+            }
+
+            const entityRow = drawer.locator('tbody tr').filter({ hasText: entityName }).first();
+            await entityRow.waitFor({ state: 'visible', timeout: 10000 });
+            const rowText = await entityRow.innerText();
+            if (/Not assigned|Sin asignar/i.test(rowText)) {
+                const toggle = entityRow.locator('.cbx-switch span, input[type="checkbox"], input[role="switch"], .cbx-switch').last();
+                await toggle.click({ force: true });
+            }
+            await expect(entityRow).toContainText(/^(?!.*Not assigned).*Assigned|Asignad/i, { timeout: 5000 });
+
+            const acceptBtn = drawer.getByRole('button', { name: /^Accept$|^Save$|^Aceptar$|^Guardar$/i }).first();
+            await acceptBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await acceptBtn.click();
+            await expect(drawer).toBeHidden({ timeout: 15000 });
+
+            const searchInEntity = this.page.getByRole('textbox', { name: /Search|Buscar/i })
+                .or(this.page.locator('input[placeholder*="Search" i]'))
+                .first();
+            if (await searchInEntity.isVisible({ timeout: 3000 }).catch(() => false)) {
+                await searchInEntity.fill(userData.email);
+                await this.page.waitForTimeout(1000);
+            }
+            await expect(this.tableBody.first()).toContainText(userData.email, { timeout: 10000 });
+        });
+    }
+
+    /**
+     * Assigns an existing user to an entity via Entity Users tab -> "+ -> Assign entities" (OVAC-5719).
+     */
+    async assignUserToEntityViaAssignEntities(entityName: string, userEmail: string, targetEntityId?: number | string) {
+        await test.step(`Assign user "${userEmail}" to entity "${entityName}"`, async () => {
+            await this.navigateToEntityUsersTab(1112);
+
+            const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
+            await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await addBtn.click();
+            await this.page.waitForTimeout(400);
+
+            const assignOpt = this.page.locator('.MuiPopover-paper:visible *, [role="menu"]:visible *')
+                .filter({ hasText: /^Assign entities$|^Asignar entidades$/i })
+                .first();
+            await assignOpt.waitFor({ state: 'visible', timeout: 5000 });
+            await assignOpt.click();
+            await this.page.waitForTimeout(800);
+
+            const entityRow = this.page.locator('tbody tr').filter({ hasText: entityName }).first();
+            await entityRow.waitFor({ state: 'visible', timeout: 10000 });
+            await entityRow.locator('input[type="checkbox"], [role="checkbox"]').first().click({ force: true });
+            await this.page.waitForTimeout(300);
+
+            const continueBtn = this.page.getByRole('button', { name: /^Continue$|^Continuar$/i }).last();
+            await continueBtn.click({ force: true });
+            await this.page.waitForTimeout(1000);
+
+            const userRow = this.page.locator('tbody tr').filter({ hasText: userEmail }).first();
+            if (!await userRow.isVisible({ timeout: 3000 }).catch(() => false)) {
+                const searchUsers = this.page.locator('input[placeholder*="Search" i]:visible, input[placeholder*="Buscar" i]:visible').last();
+                if (await searchUsers.isVisible({ timeout: 2000 }).catch(() => false)) {
+                    await searchUsers.fill(userEmail);
+                    await this.page.waitForTimeout(800);
+                }
+            }
+            await userRow.waitFor({ state: 'visible', timeout: 10000 });
+            await userRow.locator('input[type="checkbox"], [role="checkbox"]').first().click({ force: true });
+            await this.page.waitForTimeout(300);
+
+            const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i }).last();
+            await saveBtn.click({ force: true });
+            await this.page.waitForTimeout(1500);
+
+            if (targetEntityId) {
+                await this.navigateToEntityUsersTab(targetEntityId);
+                await expect(this.tableBody).toContainText(userEmail, { timeout: 10000 });
+            } else {
+                await this.verifySuccessAlert();
+            }
+        });
+    }
 }

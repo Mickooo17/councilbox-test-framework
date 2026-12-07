@@ -2,6 +2,7 @@ import * as f from '../fixtures';
 import { expect } from '@playwright/test';
 import { DataGenerator } from '../../utils/DataGenerator';
 import { InstitutionData } from '../../pages/institutions/InstitutionsPage';
+import { UserApiHelper } from '../../utils/users/UserApiHelper';
 
 f.test.describe('Institutions - Create Institution Tests', () => {
     let institutionData: InstitutionData;
@@ -451,6 +452,51 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
             await institutionsPage.verifyEntityLogoUploadOnEntity(instData.name, logoPath);
         } finally {
             await institutionsPage.deleteInstitution(instData.name).catch(() => {});
+        }
+    });
+
+    f.test('The fields for the "Room Access" email notification should have default texts if the notification is not modified @OVAC-5670 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyNotificationDefaultTemplateText('^Room Access$|^Acceso a la sala$', ['{{', 'councilId', 'clientURL']);
+    });
+
+    f.test('Verify that Maximum time in advance for opening appointments is displayed on the Edit Agenda page @OVAC-5015 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.navigateToInstitutions();
+        await institutionsPage.verifyMaximumAdvanceTimeOnEditAgenda();
+    });
+
+    f.test('The administrator has the capability to create a new user for the organization/entity - ROOT @OVAC-5722 @regression', async ({ institutionsPage, page }) => {
+        const u = DataGenerator.randomUserData();
+        const email = `entuser_${Date.now()}@testcouncilbox.com`;
+        try {
+            await institutionsPage.createUserFromEntityUsersTab(
+                { name: u.name, surname: u.surname, phone: u.phone, dni: u.idCard, email },
+                'Grupo Castelar'
+            );
+        } finally {
+            await UserApiHelper.deleteUserByEmail(page.request, email).catch(() => {});
+        }
+    });
+
+    f.test('The administrator can assign a new user to the organization/entity - ROOT @OVAC-5719 @regression', async ({ institutionsPage, page, request }) => {
+        const instData = DataGenerator.randomInstitutionData();
+        const createdUser = await UserApiHelper.createUser(request, {
+            name: 'AssignEnt',
+            surname: `User${Date.now().toString().slice(-4)}`,
+            preferredLanguage: 'en',
+        });
+
+        await institutionsPage.navigateToInstitutions();
+        await institutionsPage.createInstitution(instData);
+        await institutionsPage.verifySuccessAlert();
+
+        let targetEntityId: string | undefined;
+        try {
+            await institutionsPage.openInstitutionDetails(instData.name);
+            targetEntityId = page.url().match(/\/entities\/edit\/(\d+)/i)?.[1];
+            await institutionsPage.assignUserToEntityViaAssignEntities(instData.name, createdUser.email, targetEntityId);
+        } finally {
+            await institutionsPage.deleteInstitution(instData.name).catch(() => {});
+            await UserApiHelper.deleteUser(request, createdUser.id).catch(() => {});
         }
     });
 });
