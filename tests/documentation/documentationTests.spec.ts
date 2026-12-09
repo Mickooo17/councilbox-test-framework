@@ -1,4 +1,6 @@
 import * as f from '../fixtures';
+import fs from 'fs';
+import path from 'path';
 
 f.test.describe.serial('Documentation - Upload and Download Document Tests', () => {
     let testDocumentName: string;
@@ -170,6 +172,74 @@ f.test.describe('Documentation - Folder Management Tests', () => {
             const extUpdated = `${updatedTitle}.txt`;
             const renamedVisible = await documentationPage.page.locator('#CardsContainerBody').getByText(updatedTitle).isVisible().catch(() => false);
             await documentationPage.deleteDocument(renamedVisible ? extUpdated : fileName).catch(() => {});
+            fs.rmSync(path.join(__dirname, '../../test-data', fileName), { force: true });
+        }
+    });
+
+    f.test('The user is able to create a new folder in the existing folder - Documentation @OVAC-5131 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const parentFolder = `ParentFolder_${ts}`;
+        const childFolder = `NestedFolder_${ts}`;
+
+        await documentationPage.createFolder(parentFolder);
+        await documentationPage.verifyFolderInContainer(parentFolder);
+
+        try {
+            await documentationPage.openFolder(parentFolder);
+            await documentationPage.createFolder(childFolder);
+            await documentationPage.verifyFolderInContainer(childFolder);
+        } finally {
+            await documentationPage.navigateToDocumentation().catch(() => {});
+            await documentationPage.searchDocument(parentFolder).catch(() => {});
+            await documentationPage.deleteFolder(parentFolder).catch(() => {});
+        }
+    });
+
+    f.test('The user is able to upload a new document in the already existing folder - Documentation @OVAC-5130 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const parentFolder = `UploadFolder_${ts}`;
+        const fileName = `NestedUpload_${ts}.png`;
+        const baseName = `NestedUpload_${ts}`;
+        const sourcePng = path.join(__dirname, '../../test-data/test-logo.png');
+
+        await documentationPage.createFolder(parentFolder);
+        await documentationPage.verifyFolderInContainer(parentFolder);
+
+        try {
+            await documentationPage.openFolder(parentFolder);
+            await documentationPage.uploadExistingFile(sourcePng, fileName);
+            await documentationPage.verifyUploadSuccessAlert();
+            await f.expect(documentationPage.page.locator('#CardsContainerBody')).toContainText(baseName, { timeout: 10000 });
+        } finally {
+            fs.rmSync(path.join(__dirname, '../../test-data', fileName), { force: true });
+            await documentationPage.navigateToDocumentation().catch(() => {});
+            await documentationPage.searchDocument(parentFolder).catch(() => {});
+            await documentationPage.deleteFolder(parentFolder).catch(() => {});
+        }
+    });
+
+    f.test('The user is able to Delete the document by clicking on the Delete link - Documentation @OVAC-5127 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const fileName = `SingleFile_${ts}.png`;
+        const baseName = `SingleFile_${ts}`;
+        const sourcePng = path.join(__dirname, '../../test-data/test-logo.png');
+
+        await documentationPage.uploadExistingFile(sourcePng, fileName);
+        await documentationPage.verifyUploadSuccessAlert();
+
+        try {
+            await documentationPage.searchDocument(baseName);
+            await documentationPage.verifyDocumentInTable(fileName);
+            await documentationPage.deleteDocument(fileName);
+            await documentationPage.verifyDeleteSuccessAlert();
+            await documentationPage.searchDocument(baseName);
+            await f.expect(documentationPage.page.locator('#CardsContainerBody').getByText(baseName)).toHaveCount(0, { timeout: 10000 });
+        } finally {
+            fs.rmSync(path.join(__dirname, '../../test-data', fileName), { force: true });
+            const stillThere = await documentationPage.page.locator('#CardsContainerBody').getByText(baseName).isVisible().catch(() => false);
+            if (stillThere) {
+                await documentationPage.deleteDocument(fileName).catch(() => {});
+            }
         }
     });
 });

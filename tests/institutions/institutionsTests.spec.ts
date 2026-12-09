@@ -499,4 +499,8 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
             await UserApiHelper.deleteUser(request, createdUser.id).catch(() => {});
         }
     });
+
+    f.test('Verify order of location data input fields in Location block for an organization @OVAC-5108 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyLocationBlockFieldsOrder(1112);
+    });
 });

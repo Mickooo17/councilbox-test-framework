@@ -1300,4 +1300,60 @@ export class InstitutionsPage extends BasePage {
             }
         });
     }
+
+    /**
+     * Verifies the order of location input fields in the Location block of company/organization settings (OVAC-5108).
+     */
+    async verifyLocationBlockFieldsOrder(companyId: number = 1112) {
+        await test.step('Verify order of location fields in Company settings Location block', async () => {
+            await this.navigateToCompanySettings(companyId);
+
+            const locationHeading = this.page.getByText(/^Location$|^Ubicación$/i).first();
+            await locationHeading.scrollIntoViewIfNeeded();
+            await expect(locationHeading).toBeVisible({ timeout: 10000 });
+
+            const orderedLabels = await this.page.evaluate(() => {
+                const heading = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div'))
+                    .find(el => el.children.length === 0 && /^(Location|Ubicación)$/i.test((el.textContent || '').trim()));
+                if (!heading) return [];
+                const headingY = heading.getBoundingClientRect().y;
+
+                const canonicalMap: Array<{ key: string; regex: RegExp }> = [
+                    { key: 'Address', regex: /^(Address|Dirección)$/i },
+                    { key: 'Zip Code', regex: /^(Zip Code|Postcode|Postal Code|Código Postal)$/i },
+                    { key: 'Country', regex: /^(Country|País)$/i },
+                    { key: 'Province', regex: /^(Province|Provincia)$/i },
+                    { key: 'Town/City', regex: /^(Town\/City|Town|City|Localidad|Población)$/i },
+                    { key: 'Latitude', regex: /^(Latitude|Latitud)$/i },
+                    { key: 'Longitude', regex: /^(Longitude|Longitud)$/i },
+                ];
+
+                const seen = new Map<string, { key: string; x: number; y: number }>();
+                for (const el of Array.from(document.querySelectorAll('label, p, span, div'))) {
+                    if (el.children.length > 0) continue;
+                    const rect = el.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0 || rect.y <= headingY) continue;
+                    const txt = (el.textContent || '').trim();
+                    const match = canonicalMap.find(m => m.regex.test(txt));
+                    if (match && !seen.has(match.key)) {
+                        seen.set(match.key, { key: match.key, x: rect.x, y: rect.y });
+                    }
+                }
+
+                return Array.from(seen.values())
+                    .sort((a, b) => (Math.abs(a.y - b.y) <= 20 ? a.x - b.x : a.y - b.y))
+                    .map(item => item.key);
+            });
+
+            expect(orderedLabels).toEqual([
+                'Address',
+                'Zip Code',
+                'Country',
+                'Province',
+                'Town/City',
+                'Latitude',
+                'Longitude',
+            ]);
+        });
+    }
 }

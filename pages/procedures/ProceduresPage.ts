@@ -1695,4 +1695,69 @@ export class ProceduresPage extends BasePage {
             return titles.map(t => t.trim()).filter(Boolean);
         });
     }
+
+    /**
+     * Verifies documentation folder type buttons and their tooltips in Procedure Documentation '+' drawer (OVAC-5103).
+     */
+    async verifyDocumentationFolderTypesAndTooltips(procedureId: number = 3955, companyId: number = 1112) {
+        await test.step(`Verify folder type selection buttons and tooltips on procedure #${procedureId}`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/documentation`), { waitUntil: 'networkidle' });
+            await this.dismissToastOrModal();
+
+            const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').first();
+            await addFab.waitFor({ state: 'visible', timeout: 10000 });
+            await addFab.click();
+
+            const drawer = this.page.locator('.MuiDrawer-paper, [role="dialog"]').last();
+            await expect(drawer).toBeVisible({ timeout: 10000 });
+
+            const expectedTypes: Array<{ label: string; tooltip: RegExp }> = [
+                {
+                    label: 'Optional',
+                    tooltip: /Providing documentation is optional for the participant|submission of documentation is optional/i,
+                },
+                {
+                    label: 'Required',
+                    tooltip: /participant is required to provide documentation in this folder|required to submit documentation/i,
+                },
+                {
+                    label: 'Informative',
+                    tooltip: /Folder with documentation available for the participant|informative documentation/i,
+                },
+                {
+                    label: 'Other',
+                    tooltip: /Other documentation available for the participant/i,
+                },
+                {
+                    label: 'Internal use',
+                    tooltip: /Private documentation for the entity with exclusive access for internal users|restricted to internal users/i,
+                },
+            ];
+
+            for (const item of expectedTypes) {
+                const typeBtn = drawer.getByText(item.label, { exact: true }).first();
+                await expect(typeBtn).toBeVisible({ timeout: 5000 });
+                await typeBtn.hover();
+                await this.page.waitForTimeout(300);
+
+                const parentTitle = await typeBtn.evaluate(
+                    el => el.getAttribute('title') || el.parentElement?.getAttribute('title') || ''
+                );
+                const visibleTooltip = await this.page
+                    .locator('[role="tooltip"]:visible, .MuiTooltip-tooltip:visible')
+                    .last()
+                    .innerText()
+                    .catch(() => '');
+
+                expect(`${parentTitle} | ${visibleTooltip}`).toMatch(item.tooltip);
+            }
+
+            const closeBtn = drawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first();
+            if (await closeBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await closeBtn.click({ force: true });
+            } else {
+                await this.page.keyboard.press('Escape').catch(() => {});
+            }
+        });
+    }
 }

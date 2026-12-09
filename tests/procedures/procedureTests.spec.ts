@@ -1037,4 +1037,8 @@ test.describe('Procedures - Consents & Validation Tests', () => {
             }
         }
     });
+
+    test('Verify document types are displayed as selection buttons with their corresponding tooltips @OVAC-5103 @regression', async ({ proceduresPage }) => {
+        await proceduresPage.verifyDocumentationFolderTypesAndTooltips(3955, 1112);
+    });
 });

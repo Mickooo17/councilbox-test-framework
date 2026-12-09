@@ -40,19 +40,55 @@ export class DocumentationPage extends BasePage {
                 .or(this.page.getByRole('button', { name: /New|Nuevo|\+/i }))
                 .first();
 
+            let uploadedViaChooser = false;
             if (await fab.isVisible({ timeout: 2000 }).catch(() => false)) {
                 await fab.click();
                 const menuUpload = this.page.locator('#company-document-upload-file')
                     .or(this.page.getByText(/Upload file|Subir archivo/i))
                     .first();
                 if (await menuUpload.isVisible({ timeout: 2000 }).catch(() => false)) {
-                    await menuUpload.click();
+                    const [fileChooser] = await Promise.all([
+                        this.page.waitForEvent('filechooser', { timeout: 5000 }).catch(() => null),
+                        menuUpload.click(),
+                    ]);
+                    if (fileChooser) {
+                        await fileChooser.setFiles(filePath);
+                        uploadedViaChooser = true;
+                    }
                 }
             }
 
-            await this.fileInput.setInputFiles(filePath);
+            if (!uploadedViaChooser) {
+                const targetInput = this.page.locator('#raised-button-file').or(this.fileInput).first();
+                await targetInput.setInputFiles(filePath);
+            }
+            await this.page.waitForTimeout(1000);
+            await this.page.waitForLoadState('networkidle').catch(() => {});
             await this.page.keyboard.press('Escape').catch(() => {});
             await this.page.locator('.MuiPopover-root, .MuiMenu-root').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+        });
+    }
+
+    /**
+     * Copies an existing binary fixture (e.g. PNG) into test-data/<targetFileName>, uploads it via #raised-button-file, and asserts HTTP 200.
+     */
+    async uploadExistingFile(sourcePath: string, targetFileName: string) {
+        await test.step(`Upload file ${targetFileName}`, async () => {
+            const destPath = path.join(__dirname, `../../test-data/${targetFileName}`);
+            fs.mkdirSync(path.dirname(destPath), { recursive: true });
+            fs.copyFileSync(sourcePath, destPath);
+
+            const targetInput = this.page.locator('#raised-button-file').or(this.fileInput).first();
+            const [res] = await Promise.all([
+                this.page.waitForResponse(
+                    r => r.url().includes('companyDocument') && r.request().method() === 'POST',
+                    { timeout: 15000 }
+                ),
+                targetInput.setInputFiles(destPath),
+            ]);
+            expect(res.status(), 'Expected HTTP 200 uploading document').toBe(200);
+            await this.page.waitForTimeout(1000);
+            await this.page.waitForLoadState('networkidle').catch(() => {});
         });
     }
 

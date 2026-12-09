@@ -2825,6 +2825,563 @@ export class AppointmentsPage extends BasePage {
       await expect(persistedToggle).toBeChecked({ checked: !wasChecked, timeout: 10000 });
     });
   }
+
+  /**
+   * Verifies all Appointments grid column options exist in Column Settings and toggling a column hides/restores its header (OVAC-4949).
+   */
+  async verifyAllColumnsAndToggleVisibility(companyId: number = 1112) {
+    await test.step('Verify all column options in Appointments grid and toggle column visibility', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await expect(this.appointmentsTable).toBeVisible({ timeout: 15000 });
+
+      const gearIcon = this.page.locator('th .ri-settings-4-line').first();
+      await gearIcon.waitFor({ state: 'visible', timeout: 10000 });
+      await gearIcon.click();
+      await this.page.waitForTimeout(400);
+
+      const optionLocators = this.page.locator('[role="option"]:visible');
+      await optionLocators.first().waitFor({ state: 'visible', timeout: 5000 });
+      const optionTexts = (await optionLocators.allInnerTexts()).map(t => t.trim()).filter(Boolean);
+
+      const expectedColumns = [
+        'Date',
+        'Ref.',
+        'External ID',
+        'Record',
+        'Attendees',
+        'Procedure',
+        'Documents',
+        'Assigned agent',
+        'Attendance',
+        'Type',
+        'Entity',
+        'Status',
+        'Resolution status',
+        'Actions',
+      ];
+      for (const col of expectedColumns) {
+        expect(optionTexts, `Expected column option "${col}" in [${optionTexts.join(', ')}]`).toContain(col);
+      }
+
+      // Toggle 'Entity' column off and verify table header hides it, then restore cleanly in finally
+      const entityOption = this.page.locator('#inputHeader-option-10').first();
+      await entityOption.waitFor({ state: 'visible', timeout: 5000 });
+      let toggledOff = false;
+      try {
+        await entityOption.click();
+        toggledOff = true;
+        await this.page.waitForTimeout(500);
+
+        await expect(this.page.getByRole('columnheader', { name: /^Entity\b/i })).toHaveCount(0, { timeout: 5000 });
+      } finally {
+        if (toggledOff) {
+          await this.page.locator('th .ri-settings-4-line').first().click();
+          await entityOption.waitFor({ state: 'visible', timeout: 5000 });
+          await entityOption.click();
+          await this.page.waitForTimeout(600);
+        }
+      }
+
+      await expect(this.page.getByRole('columnheader', { name: /^Entity\b/i }).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies searching video-call appointments and in-person appointments by ID/reference/participant (OVAC-4946).
+   */
+  async verifySearchVideoAndInPersonAppointments(videoAppointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Search video appointment #${videoAppointmentId} and verify in-person appointment search`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+
+      // 1. Video-appointments tab search
+      await this.searchAppointment(videoAppointmentId);
+      const videoRow = await this.getAppointmentRow(videoAppointmentId);
+      await expect(videoRow).toContainText(String(videoAppointmentId));
+
+      await this.searchAppointment(`NO_MATCH_${Date.now()}`);
+      await expect(this.page.locator('table tbody tr').filter({ hasText: String(videoAppointmentId) })).toHaveCount(0, { timeout: 5000 });
+
+      // 2. Switch to In-person appointments tab and verify search
+      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
+      await inPersonTab.click();
+      await this.page.waitForTimeout(1000);
+
+      await this.searchInput.fill('');
+      await this.searchInput.press('Enter');
+      await this.page.waitForTimeout(1000);
+
+      // Expand period/status if default filter has no in-person rows
+      if ((await this.tableRows.count()) === 0) {
+        await this.periodFilterButton.locator('..').click({ force: true });
+        await this.page.waitForTimeout(400);
+        const allPeriodOpt = this.page.locator('[role="option"], li').filter({ hasText: /All|Todos|Year|Año/i }).last();
+        if (await allPeriodOpt.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await allPeriodOpt.click();
+        }
+        await this.page.keyboard.press('Escape');
+        await this.page.waitForTimeout(1000);
+      }
+
+      if ((await this.tableRows.count()) === 0) {
+        await this.filterByStatus('Completed');
+      }
+
+      const rowCount = await this.tableRows.count();
+      expect(rowCount, 'Expected at least one In-person appointment row to verify search').toBeGreaterThan(0);
+
+      const firstRowCells = (await this.tableRows.first().locator('td').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+      const searchToken =
+        firstRowCells.find(c => /^\d{4,}$/.test(c)) ??
+        firstRowCells.find(c => c.length >= 3 && !/^\d{2}\/\d{2}\/\d{4}/.test(c)) ??
+        firstRowCells[1] ??
+        firstRowCells[0] ??
+        '';
+      expect(searchToken.length).toBeGreaterThan(0);
+
+      await this.searchAppointment(searchToken);
+      await expect(this.tableRows.filter({ hasText: searchToken }).first()).toBeVisible({ timeout: 10000 });
+
+      await this.searchAppointment(`NO_MATCH_${Date.now()}`);
+      await expect(this.tableRows.filter({ hasText: searchToken })).toHaveCount(0, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Verifies Calendar view displays the create appointment drawer and event 3-dots action menu (OVAC-4945).
+   */
+  async verifyCalendarViewCreateAndThreeDotMenu(participantFullName: string, companyId: number = 1112) {
+    await test.step('Verify Calendar view create appointment drawer and 3-dot menu', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.switchToCalendarView();
+
+      const calendarContainer = this.page.locator('.rbc-calendar, [class*="calendar"], [class*="rbc-"]').first();
+      await expect(calendarContainer).toBeVisible({ timeout: 10000 });
+
+      // Open Create Appointment drawer from Calendar view '+' FAB and close cleanly
+      const addFab = this.page.locator('button[aria-label="Floating action button"], .MuiFab-root, button:has(.ri-add-line)').first();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
+
+      const createDrawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      await expect(createDrawer).toBeVisible({ timeout: 10000 });
+      await expect(createDrawer).toContainText(/procedure|trámite|Add procedure|Select/i, { timeout: 5000 });
+      await this.page.waitForTimeout(500);
+
+      const closeBtn = createDrawer.locator('button[aria-label="Close panel"], button:has(.ri-close-line)').first();
+      if (await closeBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await closeBtn.click();
+      } else {
+        await this.page.keyboard.press('Escape');
+      }
+      await expect(createDrawer).toBeHidden({ timeout: 10000 });
+
+      // Locate event chip in Calendar view -> open Appointment information modal -> open its 3-dots menu
+      const eventChip = this.page.locator('.mbsc-schedule-event').first();
+      await expect(eventChip).toBeVisible({ timeout: 15000 });
+      await eventChip.click({ force: true });
+      await this.page.waitForTimeout(500);
+
+      const infoModal = this.page.locator('.cbx-Modal-content:visible').last();
+      await expect(infoModal).toBeVisible({ timeout: 10000 });
+      await expect(infoModal).toContainText(/Appointment information|Información de la cita/i, { timeout: 5000 });
+
+      const modalMoreBtn = infoModal.locator('button:has(i[class*="more"])').first();
+      await modalMoreBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await modalMoreBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const menuPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+      await expect(menuPopover).toBeVisible({ timeout: 10000 });
+      await expect(menuPopover).toContainText(/Participants|Review|Reschedule|Cancel|History|Prepare|Participantes|Cancelar|Reprogramar|Historial/i, { timeout: 5000 });
+      await this.page.keyboard.press('Escape').catch(() => {});
+      await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Verifies navigating from Prepare Details to Participants updates the URL to end with /participants (OVAC-4933).
+   */
+  async verifyParticipantsStepAppendsParticipantsToUrl(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify navigating from Details to Participants appends /participants for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+      await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/prepare/details$`, 'i'));
+
+      await this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }).first().click();
+      await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/prepare/participants$`, 'i'), { timeout: 15000 });
+    });
+  }
+
+  /**
+   * Adds a participant on Prepare Participants tab, clicks Continue to save changes, and verifies persistence (OVAC-5118).
+   */
+  async saveParticipantChangesViaContinue(
+    appointmentId: number | string,
+    participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
+    companyId: number = 1112
+  ) {
+    await test.step(`Add participant and save changes via Continue for #${appointmentId}`, async () => {
+      await this.addParticipantInPrepareTab(appointmentId, participant, companyId);
+
+      const continueBtn = this.page.locator('#censoSiguienteNew')
+        .or(this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }))
+        .first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/consents/i, { timeout: 15000 });
+
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'networkidle' });
+      await expect(this.page.getByText(participant.email).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Adds a participant and verifies search filters by participant data on Prepare Participants tab (OVAC-5295).
+   */
+  async searchParticipantOnPrepareParticipantsTab(
+    appointmentId: number | string,
+    participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
+    companyId: number = 1112
+  ) {
+    await test.step(`Search participant "${participant.name}" on Prepare Participants tab`, async () => {
+      await this.addParticipantInPrepareTab(appointmentId, participant, companyId);
+
+      const searchToggle = this.page.locator('button[aria-label="Search"]').first();
+      const visibleSearchInput = this.page.locator('input[placeholder*="Search" i]:visible, input[placeholder*="Buscar" i]:visible').first();
+      if (!await visibleSearchInput.isVisible({ timeout: 1000 }).catch(() => false)) {
+        await searchToggle.click();
+      }
+      await visibleSearchInput.waitFor({ state: 'visible', timeout: 5000 });
+
+      await visibleSearchInput.fill(participant.name);
+      await visibleSearchInput.press('Enter').catch(() => {});
+      await this.page.waitForTimeout(800);
+      await expect(this.page.getByText(participant.email).first()).toBeVisible({ timeout: 10000 });
+
+      await visibleSearchInput.fill(`NO_PARTICIPANT_${Date.now()}`);
+      await visibleSearchInput.press('Enter').catch(() => {});
+      await this.page.waitForTimeout(800);
+      await expect(this.page.getByText(participant.email)).toHaveCount(0, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Opens Prepare Review header 3-dots menu, clicks "Send reminder", confirms, and verifies API + modal completion (OVAC-5201).
+   */
+  async sendReminderFromPrepareHeaderMenu(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Send reminder from Prepare header 3-dots menu for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const headerMenuBtn = this.page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
+      await headerMenuBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await headerMenuBtn.click();
+      await this.page.waitForTimeout(400);
+
+      const reminderOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/Send reminder|Enviar recordatorio/i)
+        .first();
+      await reminderOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await reminderOpt.click();
+
+      const reminderDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+      await expect(reminderDialog).toBeVisible({ timeout: 10000 });
+
+      const sendBtn = reminderDialog.getByRole('button', { name: /^Send$|^Accept$|^Confirm$|^Enviar$|^Aceptar$/i }).first();
+      const [gqlRes] = await Promise.all([
+        this.page.waitForResponse(r => r.url().includes('graphql') && r.request().method() === 'POST', { timeout: 10000 }).catch(() => null),
+        sendBtn.click(),
+      ]);
+      if (gqlRes) {
+        expect(gqlRes.status()).toBe(200);
+      }
+      await expect(reminderDialog).toBeHidden({ timeout: 15000 });
+    });
+  }
+
+  /**
+   * Opens the Add Consent side window from the '+' button on Prepare Consents tab and verifies consent types (OVAC-4902).
+   */
+  async verifyAddConsentSideWindowInPrepareConsents(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify Add consent side window on Prepare Consents tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+      await expect(drawer).toContainText(/Informative|Informativo/i);
+      await expect(drawer).toContainText(/Form|Formulario/i);
+      await expect(drawer).toContainText(/Signature|Firma/i);
+
+      await this.page.keyboard.press('Escape').catch(() => {});
+    });
+  }
+
+  /**
+   * Advances past Prepare Consents tab via Continue without adding any consent (OVAC-5198).
+   */
+  async verifyAdvanceWithoutConsentInPrepareFlow(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify advancing past Consents without adding consents for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      await this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }).first().click();
+      await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/prepare/documentation`, 'i'), { timeout: 15000 });
+      await expect(this.page.locator('#attachmentSiguienteNew').or(this.page.getByText(/Documentation/i).first()).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Creates a FORM consent in Prepare Consents tab, edits it via 3-dots -> Details, saves, and verifies updated title (OVAC-4881).
+   */
+  async addAndEditFormConsentInPrepareFlow(
+    appointmentId: number | string,
+    initialTitle: string,
+    updatedTitle: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Add and edit FORM consent "${initialTitle}" -> "${updatedTitle}" for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
+
+      const typePicker = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      const formOption = typePicker.getByText(/Create a form with fields|Crear un formulario/i).first();
+      await formOption.waitFor({ state: 'visible', timeout: 10000 });
+      await formOption.click();
+
+      const editorDrawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      const titleInput = editorDrawer.locator('#agenda-editor-title-input')
+        .or(editorDrawer.getByRole('textbox', { name: /Title|Título/i }))
+        .first();
+      await titleInput.waitFor({ state: 'visible', timeout: 10000 });
+      await titleInput.fill(initialTitle);
+
+      const addOptionBtn = editorDrawer.getByRole('button', { name: /ADD OPTION|Añadir opción/i }).first();
+      await addOptionBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addOptionBtn.click();
+      await this.page.waitForTimeout(300);
+
+      const optionTextareas = editorDrawer.locator('textarea');
+      await optionTextareas.nth(0).fill('Initial Option 1');
+      await optionTextareas.nth(1).fill('Initial Option 2');
+
+      const saveBtn = editorDrawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(editorDrawer).toBeHidden({ timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      const formCard = this.page.getByRole('button', { name: new RegExp(initialTitle, 'i') }).first();
+      await expect(formCard).toBeVisible({ timeout: 15000 });
+
+      // Open 3-dots -> Details/Edit
+      const innerMore = formCard.locator('button[aria-haspopup="true"]').first();
+      await innerMore.scrollIntoViewIfNeeded();
+      await innerMore.click();
+      await this.page.waitForTimeout(400);
+
+      const detailsOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Details$|^Edit$|^Detalles$|^Editar$/i)
+        .first();
+      await detailsOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await detailsOpt.click();
+
+      const editDrawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      const editTitleInput = editDrawer.locator('#agenda-editor-title-input')
+        .or(editDrawer.getByRole('textbox', { name: /Title|Título/i }))
+        .first();
+      await editTitleInput.waitFor({ state: 'visible', timeout: 10000 });
+      await editTitleInput.fill(updatedTitle);
+      await editDrawer.locator('textarea').first().fill('Edited Option 1');
+
+      await editDrawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first().click();
+      await expect(editDrawer).toBeHidden({ timeout: 15000 });
+
+      await expect(this.page.getByText(updatedTitle).first()).toBeVisible({ timeout: 15000 });
+      await expect(this.page.getByText(initialTitle)).toHaveCount(0, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Adds documentation on Prepare Documentation tab and clicks Continue to save to Configuration (OVAC-5177).
+   */
+  async saveDocumentationChangesViaContinue(
+    appointmentId: number | string,
+    docTitle: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Add documentation "${docTitle}" and save via Continue for #${appointmentId}`, async () => {
+      await this.addDocumentInPrepareDocumentationTab(appointmentId, docTitle, undefined, undefined, companyId);
+
+      const continueBtn = this.page.locator('#attachmentSiguienteNew')
+        .or(this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }))
+        .first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/configuration/i, { timeout: 15000 });
+
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await expect(this.page.getByText(docTitle).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Selects 'Full and automatic recording' on Prepare Configuration tab and verifies it on Review (OVAC-5176).
+   */
+  async selectFullAndAutomaticRecordingInPrepareConfig(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Select Full and automatic recording on Prepare Configuration for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const recordingSelect = this.page.locator('input[type="select"]:visible').first();
+      await recordingSelect.waitFor({ state: 'visible', timeout: 10000 });
+
+      const currentVal = (await recordingSelect.inputValue().catch(() => '')).trim();
+      if (/Full and automatic recording|Grabación completa y automática/i.test(currentVal)) {
+        await recordingSelect.click({ force: true });
+        await this.page.waitForTimeout(300);
+        await this.page.locator('[role="option"], li').filter({ hasText: /^No recording$|^Sin grabación$/i }).first().click();
+        await this.page.waitForTimeout(400);
+      }
+
+      await recordingSelect.click({ force: true });
+      await this.page.waitForTimeout(300);
+      const fullOpt = this.page.locator('[role="option"], li')
+        .filter({ hasText: /^Full and automatic recording$|^Grabación completa y automática$/i })
+        .first();
+      await fullOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await fullOpt.click();
+
+      await expect(recordingSelect).toHaveValue(/Full and automatic recording|Grabación completa y automática/i, { timeout: 5000 });
+
+      const continueBtn = this.page.locator('#ordenDelDiaNext')
+        .or(this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }))
+        .first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/review/i, { timeout: 15000 });
+      await expect(this.page.getByText(/Full and automatic recording|Grabación completa y automática/i).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Advances from Configuration tab to Review tab and verifies all Review summary sections (OVAC-5170).
+   */
+  async advanceFromConfigurationToReviewAndVerifySections(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Advance from Configuration to Review and verify Review sections for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const continueBtn = this.page.locator('#ordenDelDiaNext')
+        .or(this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }))
+        .first();
+      await continueBtn.click();
+      await this.page.waitForURL(/\/prepare\/review/i, { timeout: 15000 });
+
+      const activeReviewStep = this.page.locator('button').filter({ hasText: /Review/i }).filter({ hasText: /actual/i }).first();
+      await expect(activeReviewStep).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(/^Type$|^Tipo$/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(this.page.getByText(/^Security$|^Seguridad$/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(this.page.getByText(/^Notification$|^Notificación$/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(this.page.getByText(/^Signature$|^Firma$/i).first()).toBeVisible({ timeout: 5000 });
+    });
+  }
+
+  /**
+   * Verifies the OVAC logo is rendered on the right side of the live admin room header next to the main logo (OVAC-4957).
+   */
+  async verifyOvacLogoInLiveAdminHeader(appointmentId: number | string, companyId: number = 1112) {
+    await test.step(`Verify OVAC logo on right side of live admin header for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.dismissToastOrModal();
+
+      const mainLogo = this.page.locator('img.App-logo-header-ui, img[alt="Main logo"]').first();
+      const ovacLogo = this.page.locator('img.cbx-header-third-logo-right, img[alt="Secondary logo"]').first();
+
+      await expect(mainLogo).toBeVisible({ timeout: 15000 });
+      await expect(ovacLogo).toBeVisible({ timeout: 15000 });
+
+      const metrics = await ovacLogo.evaluate(el => {
+        const img = el as HTMLImageElement;
+        const rect = img.getBoundingClientRect();
+        return {
+          complete: img.complete,
+          naturalWidth: img.naturalWidth,
+          x: rect.x,
+          y: rect.y,
+          viewportWidth: window.innerWidth,
+        };
+      });
+
+      expect(metrics.complete && metrics.naturalWidth > 0, 'OVAC logo image must load completely').toBe(true);
+      expect(metrics.x, 'OVAC logo must sit on the right half of the header').toBeGreaterThan(metrics.viewportWidth / 2);
+      expect(metrics.y, 'OVAC logo must sit inside the top header').toBeLessThan(120);
+    });
+  }
+
+  /**
+   * Opens Support from the live admin room header 3-dots menu, attaches a file, sends a message, and verifies confirmation (OVAC-4941).
+   */
+  async sendSupportMessageFromLiveRoom(
+    appointmentId: number | string,
+    messageText: string,
+    attachmentPath: string,
+    companyId: number = 1112
+  ) {
+    await test.step(`Send Support message with attachment from live room #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.waitForTimeout(500);
+      await this.dismissToastOrModal();
+      const blockingModal = this.page.locator('#modal.show, #modal:visible').first();
+      if (await blockingModal.isVisible({ timeout: 1500 }).catch(() => false)) {
+        const modalClose = blockingModal.locator('button:visible').last();
+        if (await modalClose.isVisible({ timeout: 1000 }).catch(() => false)) {
+          await modalClose.click({ force: true });
+        } else {
+          await this.page.keyboard.press('Escape').catch(() => {});
+        }
+        await expect(blockingModal).toBeHidden({ timeout: 5000 }).catch(() => {});
+      }
+
+      const moreBtn = this.page.locator('#cbx-header-button-more').first();
+      await moreBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await moreBtn.click();
+
+      const supportOpt = this.page.locator('.MuiPopover-paper:visible, [role="menu"]:visible')
+        .getByText(/^Support$|^Soporte$/i)
+        .first();
+      await supportOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await supportOpt.click();
+
+      const dialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toContainText(/Support|Soporte/i);
+
+      const textarea = dialog.locator('textarea').first();
+      await textarea.fill(messageText);
+
+      const fileInput = dialog.locator('input[type="file"]').first();
+      await fileInput.setInputFiles(attachmentPath);
+      await expect(dialog).toContainText(/test-logo/i, { timeout: 10000 });
+
+      const sendBtn = dialog.getByRole('button', { name: /^Send$|^Enviar$/i }).first();
+      const [supportRes] = await Promise.all([
+        this.page.waitForResponse(
+          r => r.url().includes('graphql') && (r.request().postData() || '').includes('sendSupportEmailAdmin'),
+          { timeout: 15000 }
+        ),
+        sendBtn.click(),
+      ]);
+      expect(supportRes.status(), 'Expected HTTP 200 from sendSupportEmailAdmin').toBe(200);
+      const supportJson = await supportRes.json();
+      expect(supportJson?.data?.sendSupportEmailAdmin?.success, 'Expected sendSupportEmailAdmin success=true').toBe(true);
+      await expect(dialog).toBeHidden({ timeout: 10000 });
+    });
+  }
 }
 
 

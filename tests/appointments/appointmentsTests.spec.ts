@@ -1739,4 +1739,199 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
   });
+
+  const withCreatedAppointment = async (
+    request: any,
+    callback: (created: any) => Promise<void>,
+    options: { dateStart?: Date; observations?: string } = {}
+  ) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: 1112,
+      procedureId: 3955,
+      procedureTitle: 'Prueba iñaki',
+      ...(options.dateStart ? { dateStart: options.dateStart } : {}),
+      ...(options.observations !== undefined ? { observations: options.observations } : {}),
+    });
+    try {
+      await callback(created);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  };
+
+  test('Test all columns on the Appointments page: Date, Ref, External ID, Attendees, Procedures, Documents, Professional, Entity, Attendance, Type, Status, Resolution Status, and Actions @OVAC-4949 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyAllColumnsAndToggleVisibility(1112);
+  });
+
+  test('Search for video call appointment and in-person appointment by id, participants, etc @OVAC-4946 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifySearchVideoAndInPersonAppointments(created.id, 1112);
+    });
+  });
+
+  test('Verify calendar view (create appointment, three dot menu) on Appointments page @OVAC-4945 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const todaySlot = new Date(Date.now() + 30 * 60 * 1000);
+    await withCreatedAppointment(
+      request,
+      async () => {
+        await appointmentsPage.verifyCalendarViewCreateAndThreeDotMenu('Ammar Micijevic', 1112);
+      },
+      { dateStart: todaySlot }
+    );
+  });
+
+  test('When creating appointment and navigating to the "Participants" step - the URL is changing properly /participants is added at the end of the URL @OVAC-4933 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyParticipantsStepAppendsParticipantsToUrl(created.id, 1112);
+    });
+  });
+
+  test("The user is able to save all changes by clicking on the 'Continue' button - Participant tab @OVAC-5118 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const u = DataGenerator.randomUserData();
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.saveParticipantChangesViaContinue(
+        created.id,
+        {
+          name: `SavePart_${Date.now()}`,
+          surname: u.surname,
+          email: `savepart_${Date.now()}@testcouncilbox.com`,
+          dni: u.idCard,
+          phone: '61234567',
+          zipcode: '28001',
+        },
+        1112
+      );
+    });
+  });
+
+  test('The user is able to search participant by Participant data - Participant tab @OVAC-5295 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const u = DataGenerator.randomUserData();
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.searchParticipantOnPrepareParticipantsTab(
+        created.id,
+        {
+          name: `SearchPart_${Date.now()}`,
+          surname: u.surname,
+          email: `searchpart_${Date.now()}@testcouncilbox.com`,
+          dni: u.idCard,
+          phone: '61234567',
+          zipcode: '28001',
+        },
+        1112
+      );
+    });
+  });
+
+  test('The user is able to Send notification - Prepare room form @OVAC-5201 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.sendReminderFromPrepareHeaderMenu(created.id, 1112);
+    });
+  });
+
+  test('Verify new add consent window is added to create the appointment page @OVAC-4902 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyAddConsentSideWindowInPrepareConsents(created.id, 1112);
+    });
+  });
+
+  test('The appointment can be created without consent - Appointments @OVAC-5198 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyAdvanceWithoutConsentInPrepareFlow(created.id, 1112);
+    });
+  });
+
+  test('The user is able to edit FORM consent type in the appointment creation flow @OVAC-4881 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now();
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.addAndEditFormConsentInPrepareFlow(
+        created.id,
+        `FormInit_${ts}`,
+        `FormEdited_${ts}`,
+        1112
+      );
+    });
+  });
+
+  test("The user is able to save all changes by clicking on the 'Continue' button - Documentation tab @OVAC-5177 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.saveDocumentationChangesViaContinue(created.id, `SaveDoc_${Date.now()}`, 1112);
+    });
+  });
+
+  test("The user is able to check 'Recording of entire meeting' - Configuration tab @OVAC-5176 @regression", async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.selectFullAndAutomaticRecordingInPrepareConfig(created.id, 1112);
+    });
+  });
+
+  test('The user is able to see Review tab @OVAC-5170 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.advanceFromConfigurationToReviewAndVerifySections(created.id, 1112);
+    });
+  });
+
+  test('Ovac logo should be displayed on the right side of live admin header, next to the left appointment icon @OVAC-4957 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyOvacLogoInLiveAdminHeader(created.id, 1112);
+    });
+  });
+
+  test('During the appointment, the user has the option to reach out to support @OVAC-4941 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.sendSupportMessageFromLiveRoom(
+          created.id,
+          `Live room support inquiry ${Date.now()}`,
+          path.join(__dirname, '../../test-data/test-logo.png'),
+          1112
+        );
+      },
+      { observations: '' }
+    );
+  });
 });
