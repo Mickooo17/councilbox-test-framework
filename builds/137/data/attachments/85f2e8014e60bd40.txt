@@ -1,3 +1,0 @@
-[UserDataStore] Saved user ID #5174 (AutoEmailDel UserTest - auto_user_963013@test8113.com)
-[API Test] Created User for email deletion: ID=5174, Email=auto_user_963013@test8113.com
-[API Test] Successfully deleted User Email=auto_user_963013@test8113.com via API
