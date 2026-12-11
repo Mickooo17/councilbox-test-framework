@@ -5,19 +5,53 @@ import { defineConfig, devices } from '@playwright/test';
 // the same account and multiplies every password-related request against it.
 const accountMutatingSpecs = [/passwordExpiration\.spec\.ts/];
 
+const baseHeaders = { 'Accept-Language': 'en-US,en;q=0.9' };
+
+// WAF: Chromium-based projects send client hints that match the browser version Playwright really
+// runs (taken from the device user agent), instead of a hardcoded Chrome 120. Firefox and WebKit
+// send none, like the real browsers, rather than Chrome hints that contradict their user agent.
+const majorVersion = (userAgent: string, pattern: RegExp) => userAgent.match(pattern)?.[1] ?? '';
+const clientHints = (brand: string, major: string) => ({
+  ...baseHeaders,
+  'Sec-Ch-Ua': `"${brand}";v="${major}", "Chromium";v="${major}", "Not_A Brand";v="24"`,
+  'Sec-Ch-Ua-Mobile': '?0',
+  'Sec-Ch-Ua-Platform': '"Windows"',
+});
+const chromeMajor = majorVersion(devices['Desktop Chrome'].userAgent, /Chrome\/(\d+)/);
+const edgeMajor = majorVersion(devices['Desktop Edge'].userAgent, /Edg\/(\d+)/);
+
+// Chromium-only flags (Firefox and WebKit don't understand them)
+const chromiumLaunchOptions = {
+  args: [
+    '--disable-blink-features=AutomationControlled',
+    '--disable-extensions',
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+  ],
+};
+
 export default defineConfig({
   timeout: 60000,
   workers: 6,
-  retries: 0,
+  // One retry in CI separates flaky failures from real ones; locally a failure shows up right away
+  retries: process.env.CI ? 1 : 0,
   projects: [
     {
       name: 'setup',
       testMatch: /.*\.setup\.ts/,
+      // Same browser profile as the Chromium project: the API login in setup goes through the WAF too
+      use: {
+        ...devices['Desktop Chrome'],
+        extraHTTPHeaders: clientHints('Google Chrome', chromeMajor),
+        launchOptions: chromiumLaunchOptions,
+      },
     },
     {
       name: 'Chromium',
       use: {
         ...devices['Desktop Chrome'],
+        extraHTTPHeaders: clientHints('Google Chrome', chromeMajor),
+        launchOptions: chromiumLaunchOptions,
         storageState: 'playwright/.auth/user.json',
       },
       dependencies: ['setup'],
@@ -47,6 +81,8 @@ export default defineConfig({
         ...devices['Desktop Edge'],
         // 'msedge' runs real Microsoft Edge. 'chromium' only re-ran the Chromium project a second time.
         channel: 'msedge',
+        extraHTTPHeaders: clientHints('Microsoft Edge', edgeMajor),
+        launchOptions: chromiumLaunchOptions,
         storageState: 'playwright/.auth/user.json',
       },
       dependencies: ['setup'],
@@ -62,22 +98,6 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    
-    // WAF stealth options
-    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    extraHTTPHeaders: {
-      'Accept-Language': 'en-US,en;q=0.9',
-      'Sec-Ch-Ua': '"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"',
-      'Sec-Ch-Ua-Mobile': '?0',
-      'Sec-Ch-Ua-Platform': '"Windows"',
-    },
-    launchOptions: {
-      args: [
-        '--disable-blink-features=AutomationControlled',
-        '--disable-extensions',
-        '--no-sandbox',
-        '--disable-setuid-sandbox'
-      ]
-    }
+    extraHTTPHeaders: baseHeaders,
   },
 });

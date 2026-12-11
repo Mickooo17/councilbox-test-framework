@@ -24,14 +24,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install dependencies
@@ -41,20 +41,28 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright Tests
+        id: tests
         env:
           CI: 'true'
           TEST_ENV: 'staging'
           STAGING_ADMIN_PROFESSIONAL_PASSWORD: ${{ secrets.STAGING_ADMIN_PROFESSIONAL_PASSWORD }}
           STAGING_SUPERADMIN_PASSWORD: ${{ secrets.STAGING_SUPERADMIN_PASSWORD }}
+          # Inputs go through env (not ${{ }} inside the script) so they can't inject shell code
+          TEST_FILE: ${{ github.event.inputs.test_file }}
+          TEST_TITLE: ${{ github.event.inputs.test_title }}
         run: |
-          FLAGS="--project=Chromium --reporter=line,allure-playwright"
-          if [ -n "${{ github.event.inputs.test_file }}" ]; then
-            FLAGS="${{ github.event.inputs.test_file }} $FLAGS"
+          ARGS=(--project=Chromium --reporter=line,allure-playwright)
+          if [ -n "$TEST_FILE" ]; then
+            ARGS=("$TEST_FILE" "${ARGS[@]}")
           fi
-          if [ -n "${{ github.event.inputs.test_title }}" ]; then
-            FLAGS="$FLAGS -g \"${{ github.event.inputs.test_title }}\""
+          if [ -n "$TEST_TITLE" ]; then
+            ARGS+=(-g "$TEST_TITLE")
           fi
-          npx playwright test $FLAGS || true
+          # Don't stop here on failures: the report/notification steps must still run.
+          # The exit code is checked by the last step, so a failed run turns the job red.
+          set +e
+          npx playwright test "${ARGS[@]}"
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
       - name: Extract Allure Summary
         if: always()
@@ -69,7 +77,7 @@ jobs:
 
       - name: Upload AI Triage
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-triage-build-${{ github.run_number }}
           path: ai-triage/
@@ -85,8 +93,14 @@ jobs:
 
       - name: Upload Allure Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: allure-report-build-${{ github.run_number }}
           path: allure-report/
           retention-days: 14
+
+      - name: Fail job if Playwright tests failed
+        if: always() && steps.tests.outputs.exit_code != '0'
+        run: |
+          echo "Playwright tests failed (exit code '${{ steps.tests.outputs.exit_code }}'). See the Allure report above."
+          exit 1

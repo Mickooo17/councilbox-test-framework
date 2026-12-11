@@ -52,7 +52,7 @@ export class ProcedureApiHelper {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${tokens.token}`,
                 'x-jwt-token': tokens.token,
-                'cbx-client-v': '8.6.6',
+                'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
             },
         };
     }
