@@ -45,3 +45,5 @@ tools/
 dashboard-report.html
 dashboard-report.html.history.json
 *.trace-backup-*
+
+ai-triage/

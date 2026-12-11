@@ -66,6 +66,22 @@ jobs:
         if: always()
         run: node scripts/extract-allure-summary.js || true
 
+      - name: AI Failure Triage (Gemini)
+        if: always()
+        continue-on-error: true
+        run: node scripts/ai-triage.js
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: Upload AI Triage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-triage-build-${{ github.run_number }}
+          path: ai-triage/
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Generate & Deploy Allure Report to GitHub Pages (Keep Last 5 Builds)
         if: always()
         run: node scripts/deploy-allure-gh-pages.js
