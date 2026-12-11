@@ -1,5 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Specs that change settings of the shared test account (profile, password expiration, password form).
+// They run only in the Chromium project: running them in several browsers at once makes them race on
+// the same account and multiplies every password-related request against it.
+const accountMutatingSpecs = [/passwordExpiration\.spec\.ts/];
+
 export default defineConfig({
   timeout: 60000,
   workers: 6,
@@ -19,6 +24,7 @@ export default defineConfig({
     },
     {
       name: 'Firefox',
+      testIgnore: accountMutatingSpecs,
       use: {
         ...devices['Desktop Firefox'],
         storageState: 'playwright/.auth/user.json',
@@ -27,6 +33,7 @@ export default defineConfig({
     },
     {
       name: 'WebKit',
+      testIgnore: accountMutatingSpecs,
       use: {
         ...devices['Desktop Safari'],
         storageState: 'playwright/.auth/user.json',
@@ -35,9 +42,11 @@ export default defineConfig({
     },
     {
       name: 'Edge',
+      testIgnore: accountMutatingSpecs,
       use: {
         ...devices['Desktop Edge'],
-        channel: 'chromium',
+        // 'msedge' runs real Microsoft Edge. 'chromium' only re-ran the Chromium project a second time.
+        channel: 'msedge',
         storageState: 'playwright/.auth/user.json',
       },
       dependencies: ['setup'],

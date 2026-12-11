@@ -1,6 +1,11 @@
 import * as f from '../fixtures';
 import { expect } from '@playwright/test';
 
+// New-password values must pass the app's client-side strength check ("Insecure password"),
+// otherwise the form is never submitted and the tests only see the strength hint.
+const STRONG_NEW_PASSWORD = 'Qz7#Lm2$Vx9!Rt4&Kp';
+const STRONG_MISMATCH_PASSWORD = 'Wn5@Hd8%Jc3^Fy6*Bs';
+
 f.test.describe('User Profile & Password Expiration Settings', () => {
     // Run tests in serial mode so they execute sequentially in the same worker
     f.test.describe.configure({ mode: 'serial' });
@@ -147,56 +152,78 @@ f.test.describe('User Profile & Password Expiration Settings', () => {
         await userProfilePage.verifyProfileSavedAlert();
     });
 
-    f.test('Verify user is able to deactivate password expiration @XR-3054 @smoke @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToProfileOptions();
+    f.test.describe('Password expiration toggle', () => {
+        // Always leave password expiration DISABLED on the shared account, even when a test fails
+        // halfway. If it stays enabled and the stored test password is older than the expiry
+        // period, the server rejects every login with "Password expired" and the account looks blocked.
+        f.test.afterEach(async ({ userProfilePage }) => {
+            try {
+                await userProfilePage.navigateToProfileOptions();
+                await userProfilePage.setPasswordExpirationState(false);
+            } catch (err) {
+                console.warn('[cleanup] Could not reset password expiration to disabled:', err);
+            }
+        });
 
-        // Ensure state is enabled before testing deactivation
-        await userProfilePage.setPasswordExpirationState(true);
+        f.test('Verify user is able to deactivate password expiration @XR-3054 @smoke @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToProfileOptions();
 
-        // Deactivate and verify
-        await userProfilePage.togglePasswordExpiration();
-        f.expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(false);
-    });
+            // Ensure state is enabled before testing deactivation
+            await userProfilePage.setPasswordExpirationState(true);
 
-    f.test('Verify user is able to activate password expiration @XR-3055 @smoke @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToProfileOptions();
+            // Deactivate and verify
+            await userProfilePage.togglePasswordExpiration();
+            f.expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(false);
+        });
 
-        // Ensure state is disabled before testing activation
-        await userProfilePage.setPasswordExpirationState(false);
+        f.test('Verify user is able to activate password expiration @XR-3055 @smoke @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToProfileOptions();
 
-        // Activate and verify
-        await userProfilePage.togglePasswordExpiration();
-        f.expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(true);
-    });
+            // Ensure state is disabled before testing activation
+            await userProfilePage.setPasswordExpirationState(false);
 
-    f.test('Password expiration can be disabled or enabled by the user @XR-2959 @OVAC-5219 @smoke @regression', async ({ userProfilePage }) => {
-        // 1-4. Navigate to User settings -> Options tab
-        await userProfilePage.navigateToProfileOptions();
+            // Activate and verify
+            await userProfilePage.togglePasswordExpiration();
+            f.expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(true);
+        });
 
-        // 5. Toggle password expiration switch and accept dialog if shown
-        const initialState = await userProfilePage.isPasswordExpirationEnabled();
-        await userProfilePage.togglePasswordExpiration();
-        const toggledState = await userProfilePage.isPasswordExpirationEnabled();
-        expect(toggledState).toBe(!initialState);
+        f.test('Password expiration can be disabled or enabled by the user @XR-2959 @OVAC-5219 @smoke @regression', async ({ userProfilePage }) => {
+            // 1-4. Navigate to User settings -> Options tab
+            await userProfilePage.navigateToProfileOptions();
 
-        // 6. Cleanup: Toggle back to maintain original state
-        await userProfilePage.togglePasswordExpiration();
-        expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(initialState);
+            // 5. Toggle password expiration switch and accept dialog if shown
+            const initialState = await userProfilePage.isPasswordExpirationEnabled();
+            await userProfilePage.togglePasswordExpiration();
+            const toggledState = await userProfilePage.isPasswordExpirationEnabled();
+            expect(toggledState).toBe(!initialState);
+
+            // 6. Cleanup: Toggle back to maintain original state
+            await userProfilePage.togglePasswordExpiration();
+            expect(await userProfilePage.isPasswordExpirationEnabled()).toBe(initialState);
+        });
     });
 
     f.test('The user is not able to change password with invalid input in the Confirmed field - User settings section @XR-1637 @OVAC-5789 @regression', async ({ userProfilePage }) => {
         // 1-4. Navigate to User profile settings
         await userProfilePage.navigateToUserSettings();
 
+        // Safety net: never let a password attempt reach the server (it would count towards the
+        // "Maximum tries reached" lockout of the shared account). The Confirm check is client-side,
+        // because the updatePassword mutation only receives oldPassword/newPassword.
+        const updatePasswordAttempts = await userProfilePage.interceptUpdatePassword('abort');
+
         // 5. Open Change password modal from 3-dots action menu
         await userProfilePage.openChangePasswordModal();
 
         // 6-8. Enter valid Current password, valid New password, and mismatching/invalid Confirm password
-        await userProfilePage.fillChangePasswordForm('ValidPass123!', 'NewPass123!', 'MismatchingPass123!');
+        await userProfilePage.fillChangePasswordForm('ValidPass123!', STRONG_NEW_PASSWORD, STRONG_MISMATCH_PASSWORD);
 
         // 9. Click Save and verify validation error below Confirm label
         await userProfilePage.submitChangePassword();
         await userProfilePage.verifyConfirmPasswordMismatchError();
+
+        // The form must block the mismatch itself, without calling the API
+        expect(updatePasswordAttempts(), 'Mismatching passwords should not trigger an updatePassword request').toBe(0);
 
         // Cleanup: Close modal
         await userProfilePage.closeChangePasswordModal();
@@ -206,15 +233,21 @@ f.test.describe('User Profile & Password Expiration Settings', () => {
         // 1-4. Navigate to User profile settings
         await userProfilePage.navigateToUserSettings();
 
+        // A real wrong-password submit counts towards the server's "Maximum tries reached" lockout
+        // of the shared test account. Answer the updatePassword mutation with the exact error the
+        // server returns for a wrong current password, so only the UI handling is exercised.
+        const updatePasswordAttempts = await userProfilePage.interceptUpdatePassword('currentPasswordIncorrect');
+
         // 5. Open Change password modal from 3-dots action menu
         await userProfilePage.openChangePasswordModal();
 
         // 6-8. Enter invalid Current password, and matching new passwords
-        await userProfilePage.fillChangePasswordForm('WrongCurrentPassword123!', 'NewPass123!', 'NewPass123!');
+        await userProfilePage.fillChangePasswordForm('WrongCurrentPassword123!', STRONG_NEW_PASSWORD, STRONG_NEW_PASSWORD);
 
         // 9. Click Save and verify validation error below Current password label
         await userProfilePage.submitChangePassword();
         await userProfilePage.verifyCurrentPasswordInvalidError();
+        expect(updatePasswordAttempts(), 'Save should send the (mocked) updatePassword request').toBeGreaterThanOrEqual(1);
 
         // Cleanup: Close modal
         await userProfilePage.closeChangePasswordModal();

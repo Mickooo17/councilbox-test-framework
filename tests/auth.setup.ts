@@ -15,11 +15,19 @@ setup('authenticate', async ({ page, request, context }) => {
   console.log(`[setup] Authenticating via API as ${user.username}...`);
 
   let tokens: { token: string; refreshToken: string } | null = null;
+  // Set when the server itself rejected the login (wrong password, "Maximum tries reached",
+  // "Password expired", ...). Retrying the same password through the UI would only add another
+  // failed attempt towards the account lockout, so the UI fallback is skipped in that case.
+  let credentialsRejected: string | null = null;
 
   try {
     // 1. Fetch fresh tokens via ApiAuthHelper
     tokens = await ApiAuthHelper.getTokensForUser(request, user.username, user.password, true);
   } catch (error) {
+    const message = String(error);
+    if (message.includes('API login GraphQL error')) {
+      credentialsRejected = message;
+    }
     console.warn(`[setup] API login failed (${error}). Checking existing tokens.json...`);
     if (fs.existsSync(tokensFile)) {
       try {
@@ -62,7 +70,15 @@ setup('authenticate', async ({ page, request, context }) => {
     }
   }
 
-  // Fallback to UI Login
+  if (credentialsRejected) {
+    throw new Error(
+      `[setup] The server rejected the login for ${user.username}, so the UI login is NOT retried ` +
+      `(it would only add another failed attempt towards the account lockout). Check the password in .env ` +
+      `and whether the account is blocked ("Maximum tries reached") or its password expired. Details: ${credentialsRejected}`
+    );
+  }
+
+  // Fallback to UI Login (only for network/WAF/HTTP failures, not for rejected credentials)
   console.log('[setup] Performing UI login fallback...');
   await context.clearCookies().catch(() => {});
   await page.evaluate(() => {

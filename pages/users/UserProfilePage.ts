@@ -331,6 +331,43 @@ export class UserProfilePage extends BasePage {
     }
 
     /**
+     * Intercepts the `updatePassword` GraphQL mutation so the Change password form can be
+     * exercised without ever sending a password attempt to the server. Every wrong
+     * "current password" counts towards the server's "Maximum tries reached" lockout of the
+     * shared test account, so these tests must never reach the real backend.
+     *
+     * - `mode: 'abort'`  – request is blocked (use when the check is client-side only).
+     * - `mode: 'currentPasswordIncorrect'` – responds with the same GraphQL error the server
+     *   returns for a wrong current password, so the UI error handling is still verified.
+     *
+     * Returns a getter for how many updatePassword requests the page tried to send.
+     */
+    async interceptUpdatePassword(mode: 'abort' | 'currentPasswordIncorrect'): Promise<() => number> {
+        let attempts = 0;
+        await this.page.route('**/graphql', async (route) => {
+            const body = route.request().postData() || '';
+            if (!/updatePassword/.test(body)) {
+                await route.fallback();
+                return;
+            }
+            attempts += 1;
+            if (mode === 'abort') {
+                await route.abort('blockedbyclient');
+                return;
+            }
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    data: { updatePassword: null },
+                    errors: [{ message: 'Current password is incorrect', path: ['updatePassword'] }],
+                }),
+            });
+        });
+        return () => attempts;
+    }
+
+    /**
      * Clicks Save on Change Password modal (XR-1637, XR-1636).
      */
     async submitChangePassword() {
