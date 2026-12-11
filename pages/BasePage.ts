@@ -26,8 +26,12 @@ export class BasePage {
             .first();
     }
 
-    /** Matches the request body of any GraphQL mutation. */
-    static readonly GRAPHQL_MUTATION = /"query"\s*:\s*"\s*mutation\b/;
+    /**
+     * Matches the request body of a GraphQL mutation (the query text may start with an escaped "\n").
+     * The app's periodic background mutations are left out so they are not mistaken for the one an action sends.
+     */
+    static readonly GRAPHQL_MUTATION =
+        /^(?![\s\S]*"operationName"\s*:\s*"(?:RefreshUserSends|ActivateUserScoreNotifications)")[\s\S]*"query"\s*:\s*"(?:\\[nrt]|\s)*mutation\b/;
 
     /**
      * Runs `action` and waits for the response of the GraphQL request on `**\/graphql` it triggers.
@@ -38,6 +42,8 @@ export class BasePage {
         const response = this.page.waitForResponse(res =>
             res.url().includes('/graphql') && request.test(res.request().postData() || ''),
             { timeout });
+        // Avoid an unhandled rejection if `action` throws before the response is awaited
+        response.catch(() => {});
         await action();
         return await response;
     }
