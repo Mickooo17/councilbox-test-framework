@@ -40,6 +40,13 @@ export class DocumentationPage extends BasePage {
                 .or(this.page.getByRole('button', { name: /New|Nuevo|\+/i }))
                 .first();
 
+            // The file is sent to the server as a POST to companyDocument
+            const uploaded = this.page.waitForResponse(
+                r => r.url().includes('companyDocument') && r.request().method() === 'POST',
+                { timeout: 15000 }
+            );
+            uploaded.catch(() => {});
+
             let uploadedViaChooser = false;
             if (await fab.isVisible({ timeout: 2000 }).catch(() => false)) {
                 await fab.click();
@@ -62,7 +69,7 @@ export class DocumentationPage extends BasePage {
                 const targetInput = this.page.locator('#raised-button-file').or(this.fileInput).first();
                 await targetInput.setInputFiles(filePath);
             }
-            await this.page.waitForTimeout(1000);
+            await uploaded;
             await this.page.waitForLoadState('networkidle').catch(() => {});
             await this.page.keyboard.press('Escape').catch(() => {});
             await this.page.locator('.MuiPopover-root, .MuiMenu-root').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
@@ -87,7 +94,6 @@ export class DocumentationPage extends BasePage {
                 targetInput.setInputFiles(destPath),
             ]);
             expect(res.status(), 'Expected HTTP 200 uploading document').toBe(200);
-            await this.page.waitForTimeout(1000);
             await this.page.waitForLoadState('networkidle').catch(() => {});
         });
     }
@@ -96,7 +102,6 @@ export class DocumentationPage extends BasePage {
         await test.step('Verify upload success alert', async () => {
             // Wait for any "Uploading files..." / "Subiendo..." indicator to finish
             await expect(this.page.getByText(/Uploading|Subiendo/i)).not.toBeVisible({ timeout: 15000 }).catch(() => {});
-            await this.page.waitForTimeout(1000);
         });
     }
 
@@ -104,8 +109,17 @@ export class DocumentationPage extends BasePage {
         await test.step(`Search for document: ${fileName}`, async () => {
             await expect(this.page.getByText(/Uploading|Subiendo/i)).not.toBeVisible({ timeout: 15000 }).catch(() => {});
             await this.page.locator('.MuiPopover-root, .MuiMenu-root').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-            await this.searchInput.fill(fileName);
-            await this.page.waitForTimeout(1000);
+            if ((await this.searchInput.inputValue().catch(() => '')) === fileName) {
+                // Same term as before: the list does not reload, so there is no request to wait for
+                await this.searchInput.fill(fileName);
+                return;
+            }
+            // Each search reloads the list with a CompanyDocuments query that carries the search term
+            const term = fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            await this.runAndWaitForGraphQL(
+                () => this.searchInput.fill(fileName),
+                new RegExp(`^(?=[\\s\\S]*CompanyDocuments)(?=[\\s\\S]*${term})`)
+            );
         });
     }
 
@@ -164,7 +178,6 @@ export class DocumentationPage extends BasePage {
                 .or(this.page.getByRole('button', { name: /File manager|Gestor de archivos/i }))
                 .first();
             await fileManagerButton.click();
-            await this.page.waitForTimeout(1500);
 
             // Verify filename appears in the File Manager list (renders as menu/popover in v8.7.1)
             const list = this.page.getByRole('menu')
@@ -183,9 +196,8 @@ export class DocumentationPage extends BasePage {
 
             // Dismiss file details modal (1st Escape) and File Manager dropdown (2nd Escape)
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(400);
+            await expect(this.page.locator('#modal, .MuiDialog-root, [role="dialog"]').filter({ visible: true })).toHaveCount(0, { timeout: 5000 });
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(400);
 
             // Wait for backdrop overlay to fully detach
             await this.page.locator('.cbx-dropdown-backdrop, .MuiBackdrop-root').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
@@ -287,8 +299,11 @@ export class DocumentationPage extends BasePage {
                 .filter({ hasText: folderName })
                 .first();
             await folderItem.waitFor({ state: 'visible', timeout: 10000 });
+            const urlBefore = this.page.url();
             await folderItem.click();
-            await this.page.waitForTimeout(1000);
+            // Opening a folder routes to /documentation/<folderId> and reloads the cards with its content
+            await this.page.waitForURL(url => url.href !== urlBefore && /\/documentation\/\d+/.test(url.pathname), { timeout: 10000 });
+            await expect(folderItem).toBeHidden({ timeout: 10000 });
             await expect(this.page.getByText(folderName).first()).toBeVisible({ timeout: 10000 });
         });
     }
@@ -315,9 +330,9 @@ export class DocumentationPage extends BasePage {
             const dialog = this.page.getByRole('dialog').first();
             await dialog.waitFor({ state: 'visible', timeout: 5000 });
             const acceptBtn = dialog.getByRole('button', { name: /Accept|Aceptar/i });
-            await acceptBtn.click();
+            // Wait until the folder is deleted on the server
+            await this.runAndWaitForGraphQL(() => acceptBtn.click());
             await expect(dialog).toBeHidden({ timeout: 15000 });
-            await this.page.waitForTimeout(1000);
         });
     }
 
@@ -346,9 +361,9 @@ export class DocumentationPage extends BasePage {
         await nameInput.fill(newTitle);
 
         const okBtn = dialog.getByRole('button', { name: /^OK$|^Accept$|^Aceptar$|^Save$|^Guardar$/i }).first();
-        await okBtn.click();
+        // Wait until the new name is saved on the server
+        await this.runAndWaitForGraphQL(() => okBtn.click());
         await expect(dialog).toBeHidden({ timeout: 10000 });
-        await this.page.waitForTimeout(1000);
     }
 
     /**
@@ -410,8 +425,11 @@ export class DocumentationPage extends BasePage {
             const selectBtn = this.page.getByRole('button', { name: /Select files|Seleccionar archivos/i }).first();
             await selectBtn.waitFor({ state: 'visible', timeout: 10000 });
             await selectBtn.click();
-            await this.page.waitForTimeout(400);
+            // Select mode shows a checkbox on each card
+            await this.page.locator('#CardsContainerBody input[type="checkbox"]').first()
+                .waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
 
+            let selectedCount = 0;
             for (const folder of folderNames) {
                 const card = this.page.locator('#CardsContainerBody > div').filter({ hasText: folder }).first();
                 await card.waitFor({ state: 'visible', timeout: 10000 });
@@ -422,7 +440,8 @@ export class DocumentationPage extends BasePage {
                     // Click the folder title text rather than the card container so 3-dots menu isn't triggered
                     await card.getByText(folder).first().click();
                 }
-                await this.page.waitForTimeout(200);
+                selectedCount += 1;
+                await expect(this.page.getByText(new RegExp(`${selectedCount}\\s+selected`, 'i')).first()).toBeVisible({ timeout: 5000 });
             }
 
             await expect(this.page.getByText(new RegExp(`${folderNames.length}\\s+selected`, 'i')).first()).toBeVisible({ timeout: 5000 });
@@ -432,13 +451,15 @@ export class DocumentationPage extends BasePage {
                 .or(this.page.locator('button:has(.ri-delete-bin-line), button:has(.ri-delete-bin-6-line), button[aria-label*="Delete" i]'))
                 .last();
             await bulkDeleteBtn.waitFor({ state: 'visible', timeout: 5000 });
+            // The multi-select bar slides up from the bottom; the forced click needs it to have arrived
+            await expect(bulkDeleteBtn).toBeInViewport({ ratio: 1, timeout: 10000 });
             await bulkDeleteBtn.click({ force: true });
 
             const dialog = this.page.getByRole('dialog').first();
             await dialog.waitFor({ state: 'visible', timeout: 5000 });
-            await dialog.getByRole('button', { name: /^Accept$|^Aceptar$|^Delete$|^Eliminar$/i }).first().click();
+            await this.runAndWaitForGraphQL(() =>
+                dialog.getByRole('button', { name: /^Accept$|^Aceptar$|^Delete$|^Eliminar$/i }).first().click());
             await expect(dialog).toBeHidden({ timeout: 15000 });
-            await this.page.waitForTimeout(1000);
 
             for (const folder of folderNames) {
                 await expect(this.page.locator('#CardsContainerBody').getByText(folder)).toHaveCount(0, { timeout: 10000 });
