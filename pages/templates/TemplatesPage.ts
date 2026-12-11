@@ -140,9 +140,10 @@ export class TemplatesPage extends BasePage {
 
     async verifyNoSearchResults() {
         await test.step('Verify no template search results', async () => {
-            await this.page.waitForTimeout(1000);
             const emptyMsg = this.page.getByText(/There are no results for your search|No hay resultados para su búsqueda|No hay resultados/i).first();
-            if (await emptyMsg.isVisible({ timeout: 3000 }).catch(() => false)) {
+            // The search is debounced: give the empty state time to show up after typing
+            const emptyShown = await emptyMsg.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+            if (emptyShown) {
                 await expect(emptyMsg).toBeVisible();
             } else {
                 await expect(this.tableBody).not.toContainText(/NONEXISTENT/i, { timeout: 5000 });
@@ -152,12 +153,11 @@ export class TemplatesPage extends BasePage {
 
     async verifyTemplateNotInTable(name: string) {
         await test.step(`Verify template "${name}" is NOT in the table`, async () => {
-            await this.page.waitForTimeout(1000);
-            // After deletion + search, page may show empty state (no tbody) OR a table without the name
+            // After deletion + search, page may show empty state (no tbody) OR a table without the name.
+            // Wait until no table body lists the name any more (covers both cases), then check which one it is.
+            await expect(this.tableBody.filter({ hasText: name })).toHaveCount(0, { timeout: 10000 });
             const tbodyCount = await this.tableBody.count();
-            if (tbodyCount > 0) {
-                await expect(this.tableBody).not.toContainText(name, { timeout: 5000 });
-            } else {
+            if (tbodyCount === 0) {
                 // No tbody means the page is in empty state — template is gone
                 await expect(this.page.getByText('There are no results for your search. Please, check your selection and try again.')).toBeVisible({ timeout: 5000 });
             }
@@ -196,9 +196,14 @@ export class TemplatesPage extends BasePage {
                 .or(this.page.locator('nav button:last-child'))
                 .first();
             await nextButton.waitFor({ state: 'visible', timeout: 10000 });
+            const paginationEl = this.page.getByText(/\d+\s*-\s*\d+\s+of\s+\d+|\d+\s*-\s*\d+\s+de\s+\d+/i).first();
+            const rangeBefore = (await paginationEl.innerText().catch(() => '')).trim();
             await nextButton.scrollIntoViewIfNeeded();
             await nextButton.click({ force: true });
-            await this.page.waitForTimeout(1000);
+            // Wait for the next page to load: the "x - y of z" range changes
+            if (rangeBefore) {
+                await expect(paginationEl).not.toHaveText(rangeBefore, { timeout: 10000 });
+            }
         });
     }
 
@@ -212,15 +217,15 @@ export class TemplatesPage extends BasePage {
                 .first();
             await filterCombo.waitFor({ state: 'visible', timeout: 10000 });
             await filterCombo.click({ force: true });
-            await this.page.waitForTimeout(500);
 
             const option = this.page.locator('[role="option"], [role="menuitem"], li.MuiMenuItem-root').filter({ hasText: /Consents|Activated|Activado|Activo/i }).first();
-            if (await option.isVisible({ timeout: 3000 }).catch(() => false)) {
+            if (await option.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
                 await option.click();
             } else {
                 await this.page.keyboard.press('Escape');
             }
-            await this.page.waitForTimeout(500);
+            // The dropdown closes after the choice
+            await expect(this.page.locator('[role="listbox"], [role="menu"]').filter({ visible: true })).toHaveCount(0, { timeout: 5000 });
         });
     }
 
@@ -230,14 +235,12 @@ export class TemplatesPage extends BasePage {
     async editTemplate(oldName: string, newName: string) {
         await test.step(`Edit template "${oldName}" to "${newName}"`, async () => {
             await this.searchTemplate(oldName);
-            await this.page.waitForTimeout(1000);
             const row = this.tableBody.locator('tr', { hasText: oldName }).first();
             await row.waitFor({ state: 'visible', timeout: 5000 });
 
             // Click 3-dots actions menu
             const menuBtn = row.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), td:last-child button').first();
             await menuBtn.click();
-            await this.page.waitForTimeout(500);
 
             // Click Edit menu item
             const editBtn = this.page.getByRole('menuitem', { name: /Edit|Editar/i })
@@ -246,19 +249,17 @@ export class TemplatesPage extends BasePage {
                 .first();
             await editBtn.waitFor({ state: 'visible', timeout: 5000 });
             await editBtn.click();
-            await this.page.waitForTimeout(1000);
 
             // Update template name
             await this.templateNameInput.waitFor({ state: 'visible', timeout: 10000 });
             await this.templateNameInput.fill(newName);
-            await this.page.waitForTimeout(500);
 
             // Click Save / Update / Create button
             const saveBtn = this.page.getByRole('button', { name: /Save|Guardar|Update|Actualizar|Create|Crear/i })
                 .or(this.page.locator('#panel-confirm-button-accept, #modal-button-accept, button:has-text("SAVE"), button:has-text("GUARDAR")'))
                 .first();
-            await saveBtn.click();
-            await this.page.waitForTimeout(2000);
+            // Wait until the template is saved before navigating away from the form
+            await this.runAndWaitForGraphQL(() => saveBtn.click());
             await this.dismissToastOrModal();
             await this.navigateToTemplates();
         });
@@ -276,7 +277,6 @@ export class TemplatesPage extends BasePage {
             // Open 3-dots actions menu and click Edit
             const menuBtn = row.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), td:last-child button').first();
             await menuBtn.click();
-            await this.page.waitForTimeout(500);
 
             const editBtn = this.page.getByRole('menuitem', { name: /Edit|Editar/i })
                 .or(this.page.getByRole('button', { name: /Edit|Editar/i }))
@@ -284,7 +284,8 @@ export class TemplatesPage extends BasePage {
                 .first();
             await editBtn.waitFor({ state: 'visible', timeout: 5000 });
             await editBtn.click();
-            await this.page.waitForTimeout(1000);
+            // The edit form is open once the template title field is shown
+            await this.templateNameInput.waitFor({ state: 'visible', timeout: 10000 });
 
             // 1. Validate Template name (heading level 1)
             const templateTitle = this.page.getByRole('heading', { level: 1 }).first();
@@ -304,7 +305,6 @@ export class TemplatesPage extends BasePage {
 
             // Close edit drawer/modal
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(500);
         });
     }
 
@@ -336,21 +336,21 @@ export class TemplatesPage extends BasePage {
             // Click template name to open edit page
             await row.locator('td').first().click();
             await this.page.waitForLoadState('networkidle');
-            await this.page.waitForTimeout(1000);
+            // The template edit form is open (the list rows have a similar actions button)
+            await this.templateNameInput.waitFor({ state: 'visible', timeout: 10000 });
 
             // Click actions button next to status indicator
             const actionsBtn = this.page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line), button:has(.ri-more-fill)').first();
             await actionsBtn.waitFor({ state: 'visible', timeout: 10000 });
             await actionsBtn.click();
-            await this.page.waitForTimeout(500);
 
             // Click Disable or Enable option
             const toggleOption = this.page.locator('[role="menu"] [role="menuitem"], menu menuitem, .cbx-menuItem')
                 .filter({ hasText: /Disable|Enable|Desactivar|Activar/i })
                 .first();
             await toggleOption.waitFor({ state: 'visible', timeout: 5000 });
-            await toggleOption.click();
-            await this.page.waitForTimeout(1000);
+            // Wait until the new status is saved before leaving the page
+            await this.runAndWaitForGraphQL(() => toggleOption.click());
 
             // Verify status or alert reflects change
             await this.dismissToastOrModal();
@@ -387,12 +387,13 @@ export class TemplatesPage extends BasePage {
 
             // 1. Search active template -> must be listed
             await searchInput.fill(activeTemplateName);
-            await this.page.waitForTimeout(800);
             await expect(templateModal.getByText(activeTemplateName, { exact: false }).first()).toBeVisible({ timeout: 10000 });
 
             // 2. Search disabled template -> must NOT appear in results list (ignore search input value!)
             await searchInput.fill(inactiveTemplateName);
-            await this.page.waitForTimeout(800);
+            // The results reflect the new search once the active template is no longer listed
+            const resultItems = templateModal.locator('tbody tr, li, [role="listitem"], [role="button"], button, p, span');
+            await expect(resultItems.filter({ hasText: activeTemplateName })).toHaveCount(0, { timeout: 10000 });
             const resultList = templateModal.locator('table tbody, ul, [role="list"], div').filter({ hasText: inactiveTemplateName }).filter({ hasNot: searchInput });
             // Check explicit clickable result rows/items excluding input itself
             const matchingResultItem = templateModal.locator('tbody tr, li, [role="listitem"], [role="button"], button, p, span')

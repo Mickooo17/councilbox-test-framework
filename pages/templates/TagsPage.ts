@@ -85,8 +85,20 @@ export class TagsPage extends BasePage {
         await test.step('Submit create tag form', async () => {
             await this.saveButton.waitFor({ state: 'attached', timeout: 5000 });
             await this.saveButton.evaluate((el) => (el as HTMLElement).click());
-            await this.page.waitForTimeout(1000);
+            await this.waitForTagFormResult();
         });
+    }
+
+    /**
+     * After Save the tag dialog either closes (saved) or stays open with a validation error.
+     */
+    private async waitForTagFormResult() {
+        const dialog = this.page.getByRole('dialog');
+        const validationError = dialog.getByText(/required|obligatorio/i).first();
+        await expect.poll(async () => !(await dialog.isVisible()) || await validationError.isVisible(), {
+            message: 'Tag form neither closed nor showed a validation error after Save',
+            timeout: 15000,
+        }).toBe(true);
     }
 
     async createTag(data: TagData) {
@@ -131,9 +143,10 @@ export class TagsPage extends BasePage {
 
     async verifyNoSearchResults() {
         await test.step('Verify no tag search results', async () => {
-            await this.page.waitForTimeout(1000);
             const emptyMsg = this.page.getByText(/No content found|No se encontró contenido|No hay resultados/i).first();
-            if (await emptyMsg.isVisible({ timeout: 3000 }).catch(() => false)) {
+            // The search is debounced: give the empty state time to show up after typing
+            const emptyShown = await emptyMsg.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false);
+            if (emptyShown) {
                 await expect(emptyMsg).toBeVisible();
             } else {
                 await expect(this.tableBody).not.toContainText(/NONEXISTENT/i, { timeout: 5000 });
@@ -167,17 +180,16 @@ export class TagsPage extends BasePage {
 
             await this.saveButton.waitFor({ state: 'attached', timeout: 5000 });
             await this.saveButton.evaluate((el) => (el as HTMLElement).click());
-            await this.page.waitForTimeout(1000);
+            await this.waitForTagFormResult();
         });
     }
 
     async verifyTagNotInTable(key: string) {
         await test.step(`Verify tag "${key}" is NOT in the table`, async () => {
-            await this.page.waitForTimeout(1000);
+            // Wait until no table body lists the key any more (covers the empty state too)
+            await expect(this.tableBody.filter({ hasText: key })).toHaveCount(0, { timeout: 10000 });
             const tbodyCount = await this.tableBody.count();
-            if (tbodyCount > 0) {
-                await expect(this.tableBody).not.toContainText(key, { timeout: 5000 });
-            } else {
+            if (tbodyCount === 0) {
                 await expect(this.page.getByText('No content found. Please review your selection and try again.')).toBeVisible({ timeout: 5000 });
             }
         });

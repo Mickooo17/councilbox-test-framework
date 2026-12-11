@@ -49,7 +49,11 @@ export class HomePage extends BasePage {
     await test.step('Open Account dropdown menu', async () => {
       await this.profileIcon.waitFor({ state: 'visible', timeout: 10000 });
       await this.profileIcon.click();
-      await this.page.waitForTimeout(500);
+      // The Account dropdown is open once its items are shown
+      const accountMenu = this.page.locator('#user-menu-settings, .cbx-dropdown-presentation, [role="menu"], .MuiPopover-root')
+        .filter({ visible: true })
+        .first();
+      await expect(accountMenu).toBeVisible({ timeout: 10000 });
     });
   }
 

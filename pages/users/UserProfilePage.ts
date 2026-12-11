@@ -44,10 +44,14 @@ export class UserProfilePage extends BasePage {
 
     async isPasswordExpirationEnabled(): Promise<boolean> {
         return await test.step('Check if password expiration is enabled', async () => {
-            const checked = await this.passwordExpirationInput.isChecked();
-            const val = await this.passwordExpirationInput.getAttribute('value');
-            return checked || val === '1' || val === 'true';
+            return await this.readPasswordExpirationState();
         });
+    }
+
+    private async readPasswordExpirationState(): Promise<boolean> {
+        const checked = await this.passwordExpirationInput.isChecked();
+        const val = await this.passwordExpirationInput.getAttribute('value');
+        return checked || val === '1' || val === 'true';
     }
 
     async togglePasswordExpiration() {
@@ -57,16 +61,24 @@ export class UserProfilePage extends BasePage {
             
             // Click the switch container or label to trigger toggle
             await this.passwordExpirationLabel.click({ force: true });
-            await this.page.waitForTimeout(1000);
 
-            // Accept confirmation modal if presented
-            if (await this.confirmAcceptButton.isVisible({ timeout: 3000 }).catch(() => false)) {
+            // The switch flips at once and a confirmation dialog opens; the change is only saved
+            // (EditPwdExp mutation) after Accept, so wait for that response before moving on.
+            const confirmShown = await this.confirmAcceptButton.waitFor({ state: 'visible', timeout: 3000 })
+                .then(() => true, () => false);
+            if (confirmShown) {
+                const saved = this.page.waitForResponse(res =>
+                    res.url().includes('/graphql') && /EditPwdExp/.test(res.request().postData() || ''),
+                    { timeout: 10000 });
                 await this.confirmAcceptButton.click();
-                await this.page.waitForTimeout(1000);
+                await saved;
+                await expect(this.confirmAcceptButton).toBeHidden({ timeout: 5000 });
             }
 
-            const newState = await this.isPasswordExpirationEnabled();
-            expect(newState, 'Password expiration toggle state did not change').not.toBe(initialState);
+            await expect.poll(() => this.readPasswordExpirationState(), {
+                message: 'Password expiration toggle state did not change',
+                timeout: 5000,
+            }).not.toBe(initialState);
         });
     }
 
@@ -244,7 +256,7 @@ export class UserProfilePage extends BasePage {
             if (!await option.isVisible().catch(() => false)) {
                 await container.scrollIntoViewIfNeeded();
                 await container.click({ force: true });
-                await this.page.waitForTimeout(500);
+                await option.waitFor({ state: 'visible', timeout: 2000 }).catch(() => {});
             }
 
             // If still not visible, click the combobox directly
@@ -257,7 +269,8 @@ export class UserProfilePage extends BasePage {
 
             await option.waitFor({ state: 'visible', timeout: 10000 });
             await option.click();
-            await this.page.waitForTimeout(500);
+            // The dropdown closes once the language is picked
+            await expect(option).toBeHidden({ timeout: 5000 });
         });
     }
 
@@ -296,7 +309,6 @@ export class UserProfilePage extends BasePage {
                 .first();
             await threeDotsBtn.waitFor({ state: 'visible', timeout: 10000 });
             await threeDotsBtn.click();
-            await this.page.waitForTimeout(400);
 
             const changePasswordItem = this.page.getByRole('menuitem', { name: /Change password|Cambiar contraseña/i }).first();
             await changePasswordItem.waitFor({ state: 'visible', timeout: 5000 });
@@ -376,7 +388,6 @@ export class UserProfilePage extends BasePage {
             const saveBtn = dialog.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
             await saveBtn.waitFor({ state: 'visible', timeout: 5000 });
             await saveBtn.click();
-            await this.page.waitForTimeout(500);
         });
     }
 

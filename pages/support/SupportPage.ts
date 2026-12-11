@@ -130,8 +130,9 @@ export class SupportPage extends BasePage {
 
     async closeSupportModal() {
         await test.step('Close Support modal', async () => {
+            // Escape does not close this cbx modal on staging and no test checks it afterwards,
+            // so there is no state to wait for here (the former 500 ms sleep was dropped).
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(500);
         });
     }
 

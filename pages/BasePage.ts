@@ -26,6 +26,28 @@ export class BasePage {
             .first();
     }
 
+    /**
+     * Matches the request body of a GraphQL mutation (the query text may start with an escaped "\n").
+     * The app's periodic background mutations are left out so they are not mistaken for the one an action sends.
+     */
+    static readonly GRAPHQL_MUTATION =
+        /^(?![\s\S]*"operationName"\s*:\s*"(?:RefreshUserSends|ActivateUserScoreNotifications)")[\s\S]*"query"\s*:\s*"(?:\\[nrt]|\s)*mutation\b/;
+
+    /**
+     * Runs `action` and waits for the response of the GraphQL request on `**\/graphql` it triggers.
+     * `request` is matched against the request body: by default any mutation, or e.g. /corporationCompanies/
+     * for one specific operation.
+     */
+    protected async runAndWaitForGraphQL(action: () => Promise<unknown>, request: RegExp = BasePage.GRAPHQL_MUTATION, timeout = 15000) {
+        const response = this.page.waitForResponse(res =>
+            res.url().includes('/graphql') && request.test(res.request().postData() || ''),
+            { timeout });
+        // Avoid an unhandled rejection if `action` throws before the response is awaited
+        response.catch(() => {});
+        await action();
+        return await response;
+    }
+
     async dismissModal() {
         await test.step('Dismiss modal dialog', async () => {
             const modal = this.page.locator('#alert-confirm, .MuiDialog-root, #modal');
