@@ -16,6 +16,13 @@ const CACHE_FILE = path.join(process.cwd(), 'playwright/.auth/tokens_cache.json'
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour TTL
 
 export class ApiAuthHelper {
+  /**
+   * Value of the `cbx-client-v` header the web app sends with every GraphQL request.
+   * Keep it in step with the deployed app (staging was on 8.8.3 in Dec 2026), or override it
+   * without a code change with the CBX_CLIENT_VERSION environment variable.
+   */
+  static readonly CLIENT_VERSION = (process.env.CBX_CLIENT_VERSION || '8.8.3').trim();
+
   static getGraphqlUrl(): string {
     const baseUrl = resolveLoginUrl();
     const url = new URL(baseUrl);
@@ -43,7 +50,15 @@ export class ApiAuthHelper {
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
-      fs.writeFileSync(CACHE_FILE, JSON.stringify(cache, null, 2));
+      // Several workers write this file at the same time: write to a temp file and rename it
+      // into place, so a reader never sees a half-written (unparseable) JSON file.
+      const tmpFile = `${CACHE_FILE}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpFile, JSON.stringify(cache, null, 2));
+      try {
+        fs.renameSync(tmpFile, CACHE_FILE);
+      } catch {
+        fs.rmSync(tmpFile, { force: true });
+      }
     } catch {
       // ignore
     }
@@ -93,7 +108,7 @@ export class ApiAuthHelper {
       },
       headers: {
         'Content-Type': 'application/json',
-        'cbx-client-v': '8.6.6',
+        'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
         'referer': `${origin}/`,
       },
     });

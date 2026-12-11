@@ -20,20 +20,20 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "@playwright/mcp": "^0.0.83",
-    "@playwright/test": "^1.63.0",
-    "@types/node": "^24.3.1",
-    "@typescript-eslint/eslint-plugin": "^8.43.0",
-    "@typescript-eslint/parser": "^8.43.0",
-    "allure-commandline": "^2.34.1",
-    "allure-playwright": "^3.3.3",
-    "dotenv": "^17.3.1",
-    "eslint": "^9.35.0",
-    "netlify-cli": "^23.5.1",
+    "@playwright/mcp": "^0.0.87",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "allure-commandline": "^2.46.2",
+    "allure-playwright": "^3.16.0",
+    "dotenv": "^17.4.2",
+    "eslint": "^9.39.5",
+    "netlify-cli": "^23.15.1",
     "ts-node": "^10.9.2",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.3"
   },
   "dependencies": {
-    "cheerio": "^1.1.2"
+    "cheerio": "^1.2.0"
   }
 }

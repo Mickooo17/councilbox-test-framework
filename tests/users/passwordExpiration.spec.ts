@@ -15,141 +15,188 @@ f.test.describe('User Profile & Password Expiration Settings', () => {
         await userProfilePage.dismissModal();
     });
 
-    f.test('The user is able to save all changes by clicking on the \'Save\' button - User settings section @XR-1638 @OVAC-5788 @smoke @regression', async ({ userProfilePage }) => {
-        // 1. Click Account icon and click Edit / User settings
-        await userProfilePage.navigateToUserSettings();
+    f.test.describe('User settings form', () => {
+        // Profile values of the shared account before this group ran. Each test restores what it
+        // changed at its end, but a test that fails halfway would leave e.g. Euskera or "NameEdit"
+        // behind and break later tests, so afterEach puts the account back in any case.
+        let originalProfile: { name: string; surname: string; telephone: string } | null = null;
 
-        // 2. Read current name and surname
-        const originalName = await userProfilePage.getName();
-        const originalSurname = await userProfilePage.getSurname();
-        expect(originalName).toBeTruthy();
-        expect(originalSurname).toBeTruthy();
+        f.test.beforeEach(async ({ userProfilePage }) => {
+            if (originalProfile) return;
+            await userProfilePage.navigateToUserSettings();
+            originalProfile = {
+                name: await userProfilePage.getName(),
+                surname: await userProfilePage.getSurname(),
+                telephone: await userProfilePage.getTelephone(),
+            };
+        });
 
-        // 3. Edit name and click Save
-        const updatedName = `${originalName}Edit`;
-        await userProfilePage.editName(updatedName);
-        await userProfilePage.saveProfile();
+        f.test.afterEach(async ({ userProfilePage }) => {
+            if (!originalProfile) return;
+            try {
+                await userProfilePage.navigateToUserSettings();
+                let changed = false;
+                if ((await userProfilePage.getName()) !== originalProfile.name) {
+                    await userProfilePage.editName(originalProfile.name);
+                    changed = true;
+                }
+                if ((await userProfilePage.getSurname()) !== originalProfile.surname) {
+                    await userProfilePage.editSurname(originalProfile.surname);
+                    changed = true;
+                }
+                if (originalProfile.telephone && (await userProfilePage.getTelephone()) !== originalProfile.telephone) {
+                    await userProfilePage.editTelephone(originalProfile.telephone);
+                    changed = true;
+                }
+                if (!/English|Inglés|Ingles/i.test(await userProfilePage.getLanguage())) {
+                    await userProfilePage.selectLanguage('English');
+                    changed = true;
+                }
+                if (changed) {
+                    await userProfilePage.saveProfile();
+                    await userProfilePage.verifyProfileSavedAlert();
+                }
+            } catch (err) {
+                console.warn('[cleanup] Could not restore the user profile:', err);
+            }
+        });
 
-        // 4. Verify success alert confirms changes are saved
-        await userProfilePage.verifyProfileSavedAlert();
+        f.test('The user is able to save all changes by clicking on the \'Save\' button - User settings section @XR-1638 @OVAC-5788 @smoke @regression', async ({ userProfilePage }) => {
+            // 1. Click Account icon and click Edit / User settings
+            await userProfilePage.navigateToUserSettings();
 
-        // 5. Cleanup: restore original name and save
-        await userProfilePage.editName(originalName);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-    });
+            // 2. Read current name and surname
+            const originalName = await userProfilePage.getName();
+            const originalSurname = await userProfilePage.getSurname();
+            expect(originalName).toBeTruthy();
+            expect(originalSurname).toBeTruthy();
 
-    f.test('The user is able to change the Name - Users settings section @OVAC-5763 @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToUserSettings();
-        const originalName = await userProfilePage.getName();
-        expect(originalName).toBeTruthy();
+            // 3. Edit name and click Save
+            const updatedName = `${originalName}Edit`;
+            await userProfilePage.editName(updatedName);
+            await userProfilePage.saveProfile();
 
-        const testName = `${originalName}Test`;
-        await userProfilePage.editName(testName);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
+            // 4. Verify success alert confirms changes are saved
+            await userProfilePage.verifyProfileSavedAlert();
 
-        expect(await userProfilePage.getName()).toBe(testName);
-
-        // Restore original name
-        await userProfilePage.editName(originalName);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-    });
-
-    f.test('The user is able to change the Surname - Users settings section @OVAC-5762 @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToUserSettings();
-        const originalSurname = await userProfilePage.getSurname();
-        expect(originalSurname).toBeTruthy();
-
-        const testSurname = `${originalSurname}Test`;
-        await userProfilePage.editSurname(testSurname);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-
-        expect(await userProfilePage.getSurname()).toBe(testSurname);
-
-        // Restore original surname
-        await userProfilePage.editSurname(originalSurname);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-    });
-
-    f.test('The user is able to change the Telephone number - Users settings section @OVAC-5765 @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToUserSettings();
-        const originalPhone = await userProfilePage.getTelephone();
-
-        const testPhone = `6${Math.floor(10000000 + Math.random() * 90000000)}`;
-        await userProfilePage.editTelephone(testPhone);
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-
-        expect(await userProfilePage.getTelephone()).toContain(testPhone);
-
-        // Restore original phone
-        if (originalPhone) {
-            await userProfilePage.editTelephone(originalPhone);
+            // 5. Cleanup: restore original name and save
+            await userProfilePage.editName(originalName);
             await userProfilePage.saveProfile();
             await userProfilePage.verifyProfileSavedAlert();
-        }
-    });
+        });
 
-    f.test('The user is able to change the Language to Español - Users settings section @OVAC-5645 @regression', async ({ userProfilePage, page }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('Español');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/Español|Spanish/i);
-    });
+        f.test('The user is able to change the Name - Users settings section @OVAC-5763 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            const originalName = await userProfilePage.getName();
+            expect(originalName).toBeTruthy();
 
-    f.test('The user is able to change the Language to English - Users settings section @OVAC-5787 @regression', async ({ userProfilePage, page }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('English');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/English|Inglés|Ingles/i);
-    });
+            const testName = `${originalName}Test`;
+            await userProfilePage.editName(testName);
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
 
-    f.test('The user is able to change the Language to Catalá - Users settings section @OVAC-5646 @regression', async ({ userProfilePage, page }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('Català');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/Català|Catala/i);
-    });
+            expect(await userProfilePage.getName()).toBe(testName);
 
-    f.test('The user is able to change the Language to Euskera - Users settings section @OVAC-5647 @regression', async ({ userProfilePage, page }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('Euskera');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/Euskera|Basque/i);
-    });
+            // Restore original name
+            await userProfilePage.editName(originalName);
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+        });
 
-    f.test('The user is able to change the Language to Italiano - Users settings section @OVAC-5651 @regression', async ({ userProfilePage, page }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('Italiano');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/Italiano|Italian/i);
+        f.test('The user is able to change the Surname - Users settings section @OVAC-5762 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            const originalSurname = await userProfilePage.getSurname();
+            expect(originalSurname).toBeTruthy();
 
-        // Restore back to English
-        await userProfilePage.selectLanguage('English');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-    });
+            const testSurname = `${originalSurname}Test`;
+            await userProfilePage.editSurname(testSurname);
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
 
-    f.test('The user is able to change the Language to Galego- Users settings section @OVAC-5385 @regression', async ({ userProfilePage }) => {
-        await userProfilePage.navigateToUserSettings();
-        await userProfilePage.selectLanguage('Galego');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
-        expect(await userProfilePage.getLanguage()).toMatch(/Galego|Galician/i);
+            expect(await userProfilePage.getSurname()).toBe(testSurname);
 
-        // Restore back to English
-        await userProfilePage.selectLanguage('English');
-        await userProfilePage.saveProfile();
-        await userProfilePage.verifyProfileSavedAlert();
+            // Restore original surname
+            await userProfilePage.editSurname(originalSurname);
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+        });
+
+        f.test('The user is able to change the Telephone number - Users settings section @OVAC-5765 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            const originalPhone = await userProfilePage.getTelephone();
+
+            const testPhone = `6${Math.floor(10000000 + Math.random() * 90000000)}`;
+            await userProfilePage.editTelephone(testPhone);
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+
+            expect(await userProfilePage.getTelephone()).toContain(testPhone);
+
+            // Restore original phone
+            if (originalPhone) {
+                await userProfilePage.editTelephone(originalPhone);
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+            }
+        });
+
+        f.test('The user is able to change the Language to Español - Users settings section @OVAC-5645 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('Español');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/Español|Spanish/i);
+        });
+
+        f.test('The user is able to change the Language to English - Users settings section @OVAC-5787 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('English');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/English|Inglés|Ingles/i);
+        });
+
+        f.test('The user is able to change the Language to Catalá - Users settings section @OVAC-5646 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('Català');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/Català|Catala/i);
+        });
+
+        f.test('The user is able to change the Language to Euskera - Users settings section @OVAC-5647 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('Euskera');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/Euskera|Basque/i);
+        });
+
+        f.test('The user is able to change the Language to Italiano - Users settings section @OVAC-5651 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('Italiano');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/Italiano|Italian/i);
+
+            // Restore back to English
+            await userProfilePage.selectLanguage('English');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+        });
+
+        f.test('The user is able to change the Language to Galego- Users settings section @OVAC-5385 @regression', async ({ userProfilePage }) => {
+            await userProfilePage.navigateToUserSettings();
+            await userProfilePage.selectLanguage('Galego');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+            expect(await userProfilePage.getLanguage()).toMatch(/Galego|Galician/i);
+
+            // Restore back to English
+            await userProfilePage.selectLanguage('English');
+            await userProfilePage.saveProfile();
+            await userProfilePage.verifyProfileSavedAlert();
+        });
     });
 
     f.test.describe('Password expiration toggle', () => {
