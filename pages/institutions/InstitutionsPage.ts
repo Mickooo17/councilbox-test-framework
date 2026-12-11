@@ -128,11 +128,9 @@ export class InstitutionsPage extends BasePage {
             const targetRow = this.page.locator('tbody tr').filter({ hasText: name }).first();
             await targetRow.waitFor({ state: 'visible', timeout: 10000 });
             await targetRow.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button[aria-label*="Actions" i]').first().click();
-            await this.page.waitForTimeout(500);
             const deleteOption = this.page.getByRole('button', { name: /Delete|Eliminar/i }).first();
             await deleteOption.waitFor({ state: 'visible', timeout: 5000 });
             await deleteOption.click();
-            await this.page.waitForTimeout(500);
             const acceptBtn = this.page.locator('#panel-confirm-button-accept, #modal-button-accept')
                 .or(this.page.getByRole('dialog').getByRole('button', { name: /Accept|Delete|Aceptar|Eliminar/i }))
                 .first();
@@ -149,15 +147,15 @@ export class InstitutionsPage extends BasePage {
 
     async verifyNoSearchResults() {
         await test.step('Verify no institution search results', async () => {
-            await this.page.waitForTimeout(1000);
-            await expect(this.tableBody).not.toContainText(/Automation Institution/i, { timeout: 5000 });
+            // Retries until the (debounced) search has re-rendered the table
+            await expect(this.tableBody).not.toContainText(/Automation Institution/i, { timeout: 10000 });
         });
     }
 
     async verifyInstitutionNotInTable(name: string) {
         await test.step(`Verify institution "${name}" is NOT in the table`, async () => {
-            await this.page.waitForTimeout(1000);
-            await expect(this.tableBody).not.toContainText(name, { timeout: 5000 });
+            // Retries until the (debounced) search has re-rendered the table
+            await expect(this.tableBody).not.toContainText(name, { timeout: 10000 });
         });
     }
 
@@ -192,8 +190,10 @@ export class InstitutionsPage extends BasePage {
             };
 
             const initialFirst = await getFirstRowName();
+            // Sorting reloads the rows from the server (corporationCompanies query)
             await nameTh.click();
-            await this.page.waitForTimeout(1000);
+            await expect.poll(getFirstRowName, { message: 'First row did not change after sorting by Name', timeout: 10000 })
+                .not.toBe(initialFirst);
             const afterFirst = await getFirstRowName();
 
             expect(afterFirst).toBeTruthy();
@@ -201,7 +201,8 @@ export class InstitutionsPage extends BasePage {
 
             // Toggle back
             await nameTh.click();
-            await this.page.waitForTimeout(1000);
+            await expect.poll(getFirstRowName, { message: 'First row did not return after sorting by Name again', timeout: 10000 })
+                .toBe(initialFirst);
             const returnedFirst = await getFirstRowName();
             expect(returnedFirst).toBe(initialFirst);
         });
@@ -219,14 +220,15 @@ export class InstitutionsPage extends BasePage {
                 return (await this.page.locator('table tbody tr:first-child td:nth-child(4)').innerText().catch(() => '')).trim();
             };
 
+            // Sorting reloads the rows from the server: wait for the corporationCompanies query each time
             const initialLevel = await getFirstRowLevel();
-            await levelTh.click();
-            await this.page.waitForTimeout(1000);
+            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/);
+            await expect(this.page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
             const afterLevel = await getFirstRowLevel();
 
             // Toggle to opposite direction
-            await levelTh.click();
-            await this.page.waitForTimeout(1000);
+            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/);
+            await expect(this.page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
             const toggledLevel = await getFirstRowLevel();
 
             expect(toggledLevel).toBeTruthy();
@@ -318,7 +320,6 @@ export class InstitutionsPage extends BasePage {
             const threeDotsBtn = row.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button[aria-label*="Botón" i]').first();
             await threeDotsBtn.waitFor({ state: 'visible', timeout: 5000 });
             await threeDotsBtn.click();
-            await this.page.waitForTimeout(400);
 
             // Click Edit button in row dropdown menu
             const editBtn = this.page.getByRole('button', { name: /Edit|Editar/i })
@@ -339,7 +340,8 @@ export class InstitutionsPage extends BasePage {
             const adminTab = this.page.getByRole('button', { name: /Administration|Administración/i }).first();
             await adminTab.waitFor({ state: 'visible', timeout: 10000 });
             await adminTab.click();
-            await this.page.waitForTimeout(1000);
+            // Administration opens one of its sub-tabs (usually /administration/configuration)
+            await this.page.waitForURL(/\/administration(\/|$)/i, { timeout: 10000 });
 
             if (!this.page.url().includes('/administration/schedule')) {
                 const agendaTab = this.page.locator('button[role="tab"]:has-text("Agenda"), [role="tab"]:has-text("Agenda"), button:has-text("Agenda")').first();
@@ -360,14 +362,13 @@ export class InstitutionsPage extends BasePage {
             await firstRow.waitFor({ state: 'visible', timeout: 10000 });
             const threeDotsBtn = firstRow.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button[aria-label*="Botón" i]').first();
             await threeDotsBtn.click();
-            await this.page.waitForTimeout(400);
 
             const editOption = this.page.getByRole('button', { name: /Edit|Editar/i })
                 .or(this.page.locator('#schedule_edit_button, button:has-text("Edit"), [role="menuitem"]:has-text("Edit"), [role="button"]:has-text("Edit")'))
                 .first();
             await editOption.waitFor({ state: 'visible', timeout: 5000 });
             await editOption.click();
-            await this.page.waitForTimeout(600);
+            await expect(this.page.locator('.MuiDrawer-root:visible, [role="dialog"]:visible').last()).toBeVisible({ timeout: 10000 });
         });
     }
 
@@ -395,8 +396,7 @@ export class InstitutionsPage extends BasePage {
                 .or(this.page.locator('#panel-confirm-button-accept, button:has-text("SAVE"), button:has-text("GUARDAR")'))
                 .first();
             await saveBtn.waitFor({ state: 'visible', timeout: 5000 });
-            await saveBtn.click();
-            await this.page.waitForTimeout(1000);
+            await this.runAndWaitForGraphQL(() => saveBtn.click());
             await this.dismissToastOrModal();
         });
     }
@@ -430,7 +430,6 @@ export class InstitutionsPage extends BasePage {
                 .first();
             await topTab.waitFor({ state: 'visible', timeout: 10000 });
             await topTab.click();
-            await this.page.waitForTimeout(600);
         }
         if (subTabPattern) {
             const subTab = this.page.locator('button, [role="tab"]')
@@ -438,8 +437,8 @@ export class InstitutionsPage extends BasePage {
                 .first();
             await subTab.waitFor({ state: 'visible', timeout: 10000 });
             await subTab.click();
+            await expect(subTab).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
             await this.page.waitForLoadState('networkidle');
-            await this.page.waitForTimeout(800);
             await this.dismissToastOrModal();
         }
     }
@@ -485,8 +484,9 @@ export class InstitutionsPage extends BasePage {
                 .or(this.page.locator('button').filter({ hasText: /^Save$|^Guardar$/i }))
                 .first();
             await saveBtn.waitFor({ state: 'visible', timeout: 5000 });
+            // No wait here: Save without changes shows the toast without sending a mutation, and every
+            // caller goes on with verifyCompanySettingsSavedAlert(), which waits for that toast.
             await saveBtn.click();
-            await this.page.waitForTimeout(1000);
         });
     }
 
@@ -614,17 +614,19 @@ export class InstitutionsPage extends BasePage {
             await titleLink.waitFor({ state: 'visible', timeout: 10000 });
             await titleLink.click();
             await this.page.waitForLoadState('networkidle');
-            await this.page.waitForTimeout(1000);
 
             // Assert editor loaded with non-empty subject/header and matches expected template tokens
             const headerInput = this.page.locator('.cbx-inputText-allContainer input, .cbx-inputText-container input, input.cbx-inputText-input, input[id*="cbx-inputText"]').first();
             await expect(headerInput).toBeVisible({ timeout: 10000 });
+            // The editor is filled in once the notification has loaded
+            await expect(headerInput).not.toHaveValue('', { timeout: 10000 });
             const headerVal = await headerInput.inputValue();
             expect(headerVal.length).toBeGreaterThan(0);
 
             // Check body / editor content (.cbx-richTextInput-editor, .ql-editor or contenteditable)
             const bodyContent = this.page.locator('.cbx-richTextInput-editor, .ql-editor, [contenteditable="true"]').first();
             await expect(bodyContent).toBeVisible({ timeout: 10000 });
+            await expect(bodyContent).toHaveText(/\S/, { timeout: 10000 });
             const bodyText = await bodyContent.innerText();
             expect(bodyText.length).toBeGreaterThan(0);
 
@@ -650,15 +652,13 @@ export class InstitutionsPage extends BasePage {
             const addBtn = this.page.locator('button[aria-label="Add"]:visible, .cbx-IconButton-fabButton:visible, main button:has(.ri-add-line):visible').last();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
             await addBtn.click();
-            await this.page.waitForTimeout(500);
 
             // In dropdown menu, select "Available period"
             const periodOption = this.page.getByRole('button', { name: /Available period|Período disponible/i })
                 .or(this.page.locator('[role="menu"] button:has-text("Available period"), [role="menuitem"]:has-text("Available period"), .MuiPopover-root:visible :text-is("Available period")'))
                 .first();
-            if (await periodOption.isVisible({ timeout: 5000 }).catch(() => false)) {
+            if (await periodOption.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
                 await periodOption.click();
-                await this.page.waitForTimeout(1000);
             }
 
             // Assert drawer or dialog is opened
@@ -669,9 +669,8 @@ export class InstitutionsPage extends BasePage {
             const saveBtn = drawer.getByRole('button', { name: /^Add$|^Añadir$|^Save$|^Guardar$/i })
                 .or(drawer.locator('button[type="submit"]'))
                 .last();
-            if (await saveBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+            if (await saveBtn.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
                 await saveBtn.click();
-                await this.page.waitForTimeout(1000);
             }
 
             // Assert alert, error message, or required validation is displayed
@@ -680,7 +679,6 @@ export class InstitutionsPage extends BasePage {
 
             // Close drawer with Escape
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(500);
         });
     }
 
@@ -708,14 +706,14 @@ export class InstitutionsPage extends BasePage {
             await langContainer.waitFor({ state: 'visible', timeout: 10000 });
             const combobox = langContainer.locator('[role="combobox"], [role="button"], input').first();
             await combobox.click({ force: true });
-            await this.page.waitForTimeout(500);
 
             const option = this.page.locator('[role="option"], li.MuiMenuItem-root')
                 .filter({ hasText: new RegExp(`^${languageName}$`, 'i') })
                 .first();
             await option.waitFor({ state: 'visible', timeout: 5000 });
             await option.click();
-            await this.page.waitForTimeout(500);
+            // The list closes once the language is picked
+            await expect(option).toBeHidden({ timeout: 5000 });
         });
     }
 
@@ -736,8 +734,8 @@ export class InstitutionsPage extends BasePage {
             const logoInput = this.page.locator('#raised-button-file-subdomain-logo');
             await expect(logoInput).toBeAttached();
             const resolvedPath = path.resolve(filePath);
+            // The file is only previewed locally here; it is sent to the server by Save
             await logoInput.setInputFiles(resolvedPath);
-            await this.page.waitForTimeout(1000);
         });
     }
 
@@ -844,9 +842,9 @@ export class InstitutionsPage extends BasePage {
             const acceptBtn = confirmDialog.locator('#modal-button-accept, #alert-confirm-button-accept')
                 .or(confirmDialog.getByRole('button', { name: /^OK$|^Accept$|^Aceptar$|^Ban$|^Bloquear$/i }))
                 .last();
-            await acceptBtn.click();
+            // Wait until the ban is saved before searching the list again
+            await this.runAndWaitForGraphQL(() => acceptBtn.click());
             await expect(confirmDialog).toBeHidden({ timeout: 15000 });
-            await this.page.waitForTimeout(1000);
 
             // Verify banned entity no longer appears in the active Entities table
             await this.searchInstitution(name);
@@ -871,7 +869,6 @@ export class InstitutionsPage extends BasePage {
             const transRow = this.page.locator('table tbody tr, [role="row"]').filter({ has: this.page.locator('button') }).first();
             await transRow.waitFor({ state: 'visible', timeout: 10000 });
             await transRow.locator('button').last().click();
-            await this.page.waitForTimeout(400);
 
             const editOption = this.page.getByRole('button', { name: /Edit|Editar/i })
                 .or(this.page.getByRole('menuitem', { name: /Edit|Editar/i }))
@@ -949,19 +946,20 @@ export class InstitutionsPage extends BasePage {
 
             const clickLicenseAction = async (actionRegex: RegExp) => {
                 await targetRow.locator('button').last().click({ force: true });
-                await this.page.waitForTimeout(400);
                 const menuItem = this.page.locator('.MuiPopover-root, [role="menu"]').last()
                     .getByText(actionRegex)
                     .first();
                 await menuItem.waitFor({ state: 'visible', timeout: 5000 });
-                await menuItem.click({ force: true });
                 const confirmBtn = this.page.locator('#modal-button-accept, .MuiDialog-root button')
                     .filter({ hasText: /^Accept$|^Confirm$|^Disable$|^Enable$|^Aceptar$|^Desactivar$|^Activar$/i })
                     .last();
-                if (await confirmBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
-                    await confirmBtn.click({ force: true });
-                }
-                await this.page.waitForTimeout(1200);
+                // The status change is saved by a mutation, either right away or after a confirmation dialog
+                await this.runAndWaitForGraphQL(async () => {
+                    await menuItem.click({ force: true });
+                    if (await confirmBtn.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) {
+                        await confirmBtn.click({ force: true });
+                    }
+                });
             };
 
             const selectStatusFilter = async (currentValueRegex: RegExp, targetOptionRegex: RegExp) => {
@@ -977,13 +975,14 @@ export class InstitutionsPage extends BasePage {
                     }
                 }
                 expect(clicked, `Expected status filter combobox matching ${currentValueRegex}`).toBeTruthy();
-                await this.page.waitForTimeout(400);
                 const opt = this.page.locator('[role="listbox"] [role="option"], [role="option"], .MuiPopover-root div, .MuiPopover-root li')
                     .filter({ hasText: targetOptionRegex })
                     .first();
                 await opt.waitFor({ state: 'visible', timeout: 5000 });
                 await opt.click({ force: true });
-                await this.page.waitForTimeout(1200);
+                // The list closes and the table reloads with the new filter
+                await expect(opt).toBeHidden({ timeout: 5000 });
+                await this.page.waitForLoadState('networkidle');
             };
 
             // 1. Disable the active license -> verify it disappears from Enabled and appears as Inactive under Disabled
@@ -1072,16 +1071,15 @@ export class InstitutionsPage extends BasePage {
             await this.cityInput.fill(data.city);
 
             await this.createButton.click();
-            await this.page.waitForTimeout(1000);
 
             // Must stay on /entities/create and show ZIP validation error below ZIP input
-            await expect(this.page).toHaveURL(/\/entities\/create/i, { timeout: 5000 });
             const zipContainer = this.zipCodeInput.locator('xpath=ancestor::div[contains(@class,"MuiFormControl")][1]');
             const zipError = zipContainer.locator('.MuiFormHelperText-root.Mui-error, .Mui-error, [class*="error" i]')
                 .filter({ hasText: /zip|postal|código|format|formato|invalid|inválid|number|número/i })
                 .or(this.page.locator('.MuiFormHelperText-root.Mui-error, [role="alert"]').filter({ hasText: /zip|postal|código|invalid|inválid/i }))
                 .first();
             await expect(zipError).toBeVisible({ timeout: 5000 });
+            await expect(this.page).toHaveURL(/\/entities\/create/i, { timeout: 5000 });
         });
     }
 
@@ -1109,11 +1107,10 @@ export class InstitutionsPage extends BasePage {
             const logoInput = this.page.locator('#raised-button-file-subdomain-logo, input[type="file"]').first();
             await expect(logoInput).toBeAttached({ timeout: 10000 });
             await logoInput.setInputFiles(path.resolve(filePath));
-            await this.page.waitForTimeout(800);
 
             // Handle image crop modal if presented after upload
             const cropDialog = this.page.locator('[role="dialog"]:visible').filter({ hasText: /Logo|Crop|Recortar/i }).last();
-            if (await cropDialog.isVisible({ timeout: 3000 }).catch(() => false)) {
+            if (await cropDialog.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
                 const cropBtn = cropDialog.getByRole('button', { name: /^Crop$|^Recortar$|^Save$|^Guardar$/i }).first();
                 await cropBtn.waitFor({ state: 'visible', timeout: 5000 });
                 await cropBtn.evaluate(el => (el as HTMLElement).click());
@@ -1125,8 +1122,7 @@ export class InstitutionsPage extends BasePage {
 
             const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
             if (await saveBtn.isVisible({ timeout: 3000 }).catch(() => false) && await saveBtn.isEnabled().catch(() => false)) {
-                await saveBtn.click();
-                await this.page.waitForTimeout(1000);
+                await this.runAndWaitForGraphQL(() => saveBtn.click());
             }
 
             const logoPreview = this.page.locator('img:visible')
@@ -1157,7 +1153,6 @@ export class InstitutionsPage extends BasePage {
             expect(val, 'Expected numeric maximum advance time value').toMatch(/^\d+$/);
 
             await this.page.keyboard.press('Escape');
-            await this.page.waitForTimeout(300);
         });
     }
 
@@ -1185,7 +1180,6 @@ export class InstitutionsPage extends BasePage {
             const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
             await addBtn.click();
-            await this.page.waitForTimeout(400);
 
             const newUserOpt = this.page.locator('.MuiPopover-paper:visible *, [role="menu"]:visible *')
                 .filter({ hasText: /^New user$|^Nuevo usuario$/i })
@@ -1215,12 +1209,10 @@ export class InstitutionsPage extends BasePage {
             // Assign entity on ENTITIES tab before saving
             const entitiesTab = drawer.getByRole('tab', { name: /^Entities$|^Entidades$/i }).first();
             await entitiesTab.click();
-            await this.page.waitForTimeout(600);
 
             const searchEntityInput = drawer.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]').first();
-            if (await searchEntityInput.isVisible({ timeout: 3000 }).catch(() => false)) {
+            if (await searchEntityInput.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
                 await searchEntityInput.fill(entityName);
-                await this.page.waitForTimeout(800);
             }
 
             const entityRow = drawer.locator('tbody tr').filter({ hasText: entityName }).first();
@@ -1242,7 +1234,6 @@ export class InstitutionsPage extends BasePage {
                 .first();
             if (await searchInEntity.isVisible({ timeout: 3000 }).catch(() => false)) {
                 await searchInEntity.fill(userData.email);
-                await this.page.waitForTimeout(1000);
             }
             await expect(this.tableBody.first()).toContainText(userData.email, { timeout: 10000 });
         });
@@ -1258,39 +1249,40 @@ export class InstitutionsPage extends BasePage {
             const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
             await addBtn.click();
-            await this.page.waitForTimeout(400);
 
             const assignOpt = this.page.locator('.MuiPopover-paper:visible *, [role="menu"]:visible *')
                 .filter({ hasText: /^Assign entities$|^Asignar entidades$/i })
                 .first();
             await assignOpt.waitFor({ state: 'visible', timeout: 5000 });
             await assignOpt.click();
-            await this.page.waitForTimeout(800);
+
+            // The Assign entities panel slides in from the right. Forced clicks below skip Playwright's
+            // stability check, so wait until the panel has arrived: its Continue button is fully on screen.
+            const continueBtn = this.page.getByRole('button', { name: /^Continue$|^Continuar$/i }).last();
+            await expect(continueBtn).toBeInViewport({ ratio: 1, timeout: 10000 });
 
             const entityRow = this.page.locator('tbody tr').filter({ hasText: entityName }).first();
             await entityRow.waitFor({ state: 'visible', timeout: 10000 });
-            await entityRow.locator('input[type="checkbox"], [role="checkbox"]').first().click({ force: true });
-            await this.page.waitForTimeout(300);
+            const entityCheckbox = entityRow.locator('input[type="checkbox"], [role="checkbox"]').first();
+            await entityCheckbox.click({ force: true });
+            await expect(entityCheckbox).toBeChecked({ timeout: 5000 });
 
-            const continueBtn = this.page.getByRole('button', { name: /^Continue$|^Continuar$/i }).last();
             await continueBtn.click({ force: true });
-            await this.page.waitForTimeout(1000);
 
             const userRow = this.page.locator('tbody tr').filter({ hasText: userEmail }).first();
-            if (!await userRow.isVisible({ timeout: 3000 }).catch(() => false)) {
+            if (!await userRow.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) {
                 const searchUsers = this.page.locator('input[placeholder*="Search" i]:visible, input[placeholder*="Buscar" i]:visible').last();
                 if (await searchUsers.isVisible({ timeout: 2000 }).catch(() => false)) {
                     await searchUsers.fill(userEmail);
-                    await this.page.waitForTimeout(800);
                 }
             }
             await userRow.waitFor({ state: 'visible', timeout: 10000 });
-            await userRow.locator('input[type="checkbox"], [role="checkbox"]').first().click({ force: true });
-            await this.page.waitForTimeout(300);
+            const userCheckbox = userRow.locator('input[type="checkbox"], [role="checkbox"]').first();
+            await userCheckbox.click({ force: true });
+            await expect(userCheckbox).toBeChecked({ timeout: 5000 });
 
             const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i }).last();
-            await saveBtn.click({ force: true });
-            await this.page.waitForTimeout(1500);
+            await this.runAndWaitForGraphQL(() => saveBtn.click({ force: true }));
 
             if (targetEntityId) {
                 await this.navigateToEntityUsersTab(targetEntityId);
