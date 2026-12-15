@@ -671,25 +671,33 @@ f.test.describe('Users - Details Page Tests', () => {
 
         // 5-9. Fill details
         const supervisorUser = DataGenerator.randomUserData();
-        await usersPage.fillUserForm(supervisorUser);
-        await usersPage.selectLanguage('Español');
+        const fullName = `${supervisorUser.name} ${supervisorUser.surname}`;
 
-        // 10. Select "Supervisor" from Role drop-down menu
-        await usersPage.selectRoleInAddUser('Supervisor');
+        try {
+            await usersPage.fillUserForm(supervisorUser);
+            await usersPage.selectLanguage('Español');
 
-        // 11. Click Continue to open Entities / Institutions tab
-        await usersPage.clickContinue();
+            // 10. Select "Supervisor" from Role drop-down menu
+            await usersPage.selectRoleInAddUser('Supervisor');
 
-        // 12. Assign institution by clicking the toggle switch
-        await usersPage.assignInstitutionInStep2();
+            // 11. Click Continue to open Entities / Institutions tab
+            await usersPage.clickContinue();
 
-        // 13. Click ADD button
-        await usersPage.submitAddUserStep2();
-        await usersPage.verifyUserCreatedAlert();
+            // 12. Assign institution by clicking the toggle switch
+            await usersPage.assignInstitutionInStep2();
 
-        // Cleanup: delete the created supervisor user
-        await usersPage.deleteUser();
-        await usersPage.verifyUserDeletedAlert();
+            // 13. Click ADD button
+            await usersPage.submitAddUserStep2();
+            await usersPage.verifyUserCreatedAlert();
+
+            // Cleanup: filter and delete the created supervisor user specifically
+            await usersPage.searchUser(supervisorUser.email);
+            await usersPage.verifyUserInTable(fullName);
+            await usersPage.deleteUser(fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await usersPage.deleteUserByEmailViaApi(supervisorUser.email).catch(() => {});
+        }
     });
 
     f.test('The file with appointments for a specific user can be exported by the superadministrator or administrator @OVAC-5798 @regression', async ({ usersPage, page }) => {
