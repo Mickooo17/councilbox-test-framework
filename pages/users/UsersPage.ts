@@ -236,9 +236,15 @@ export class UsersPage extends BasePage {
         });
     }
 
-    async deleteUser() {
-        await test.step('Delete user', async () => {
-            const row = this.page.locator('table tbody tr').first();
+    /**
+     * Deletes a user from the Users table via the row action menu.
+     * Pass `identifier` (name, full name, or email) to target a specific row;
+     * when omitted, deletes the first visible row (for callers that already filtered via searchUser).
+     */
+    async deleteUser(identifier?: string) {
+        await test.step(identifier ? `Delete user "${identifier}"` : 'Delete user', async () => {
+            const rows = this.page.locator('table tbody tr');
+            const row = (identifier ? rows.filter({ hasText: identifier }) : rows).first();
             await row.waitFor({ state: 'visible', timeout: 10000 });
             const actionBtn = row.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill)').first();
             await actionBtn.waitFor({ state: 'visible', timeout: 5000 });
