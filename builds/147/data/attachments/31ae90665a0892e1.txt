@@ -1,0 +1,86 @@
+[cleanup] Could not reset password expiration to disabled: ExpectError: Password expiration toggle state did not change
+
+Password expiration toggle state did not change
+
+expect(received).not.toBe(expected) // Object.is equality
+
+Expected: not true
+
+Call Log:
+- Timeout 5000ms exceeded while waiting on the predicate
+    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:81:20
+    at UserProfilePage.togglePasswordExpiration (/home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:58:9)
+    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:89:17
+    at UserProfilePage.setPasswordExpirationState (/home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:86:9)
+    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/tests/users/passwordExpiration.spec.ts:209:17 {
+  matcherResult: {
+    pass: true,
+    message: 'Password expiration toggle state did not change\n' +
+      '\n' +
+      '\x1B[2mexpect(\x1B[22m\x1B[31mreceived\x1B[39m\x1B[2m).\x1B[22mnot\x1B[2m.\x1B[22mtoBe\x1B[2m(\x1B[22m\x1B[32mexpected\x1B[39m\x1B[2m) // Object.is equality\x1B[22m\n' +
+      '\n' +
+      'Expected: not \x1B[32mtrue\x1B[39m\n' +
+      '\n' +
+      'Call Log:\n' +
+      '- Timeout 5000ms exceeded while waiting on the predicate',
+    name: 'toBe'
+  },
+  Symbol(step): {
+    category: 'expect',
+    title: 'Password expiration toggle state did not change',
+    subtitle: undefined,
+    stack: [ [Object], [Object], [Object], [Object], [Object] ],
+    params: { expected: true },
+    stepId: 'edvt@9174',
+    group: undefined,
+    boxedStack: undefined,
+    steps: [
+      [Object], [Object], [Object],
+      [Object], [Object], [Object],
+      [Object], [Object], [Object],
+      [Object], [Object], [Object],
+      [Object], [Object], [Object],
+      [Object], [Object], [Object],
+      [Object], [Object], [Object]
+    ],
+    attachmentIndices: [],
+    info: TestStepInfoImpl {
+      annotations: [],
+      _testInfo: [TestInfoImpl],
+      _stepId: 'edvt@9174',
+      _title: 'Password expiration toggle state did not change',
+      _parentStep: [TestStepInfoImpl],
+      skip: [Function (anonymous)]
+    },
+    complete: [Function: complete],
+    endWallTime: 1797440577589,
+    error: {
+      message: 'Error: Password expiration toggle state did not change\n' +
+        '\n' +
+        'Password expiration toggle state did not change\n' +
+        '\n' +
+        '\x1B[2mexpect(\x1B[22m\x1B[31mreceived\x1B[39m\x1B[2m).\x1B[22mnot\x1B[2m.\x1B[22mtoBe\x1B[2m(\x1B[22m\x1B[32mexpected\x1B[39m\x1B[2m) // Object.is equality\x1B[22m\n' +
+        '\n' +
+        'Expected: not \x1B[32mtrue\x1B[39m\n' +
+        '\n' +
+        'Call Log:\n' +
+        '- Timeout 5000ms exceeded while waiting on the predicate',
+      stack: 'Error: Password expiration toggle state did not change\n' +
+        '\n' +
+        'Password expiration toggle state did not change\n' +
+        '\n' +
+        '\x1B[2mexpect(\x1B[22m\x1B[31mreceived\x1B[39m\x1B[2m).\x1B[22mnot\x1B[2m.\x1B[22mtoBe\x1B[2m(\x1B[22m\x1B[32mexpected\x1B[39m\x1B[2m) // Object.is equality\x1B[22m\n' +
+        '\n' +
+        'Expected: not \x1B[32mtrue\x1B[39m\n' +
+        '\n' +
+        'Call Log:\n' +
+        '- Timeout 5000ms exceeded while waiting on the predicate\n' +
+        '    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:81:20\n' +
+        '    at UserProfilePage.togglePasswordExpiration (/home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:58:9)\n' +
+        '    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:89:17\n' +
+        '    at UserProfilePage.setPasswordExpirationState (/home/runner/work/councilbox-test-framework/councilbox-test-framework/pages/users/UserProfilePage.ts:86:9)\n' +
+        '    at /home/runner/work/councilbox-test-framework/councilbox-test-framework/tests/users/passwordExpiration.spec.ts:209:17',
+      cause: undefined
+    }
+  }
+}
