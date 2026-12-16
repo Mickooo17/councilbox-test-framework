@@ -29,7 +29,7 @@ f.test.describe('Users - Add User Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // Cleanup: delete the user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
@@ -49,7 +49,7 @@ f.test.describe('Users - Add User Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // Cleanup: delete the user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
@@ -69,7 +69,7 @@ f.test.describe('Users - Add User Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // Cleanup: delete the user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
@@ -108,7 +108,7 @@ f.test.describe('Users - Add User Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // 6. Cleanup: delete the user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 });
@@ -145,7 +145,7 @@ f.test.describe('Users - Search Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // Cleanup
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
@@ -165,7 +165,7 @@ f.test.describe('Users - Search Tests', () => {
         await usersPage.verifyUserInTable(fullName);
 
         // Cleanup
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 });
@@ -316,7 +316,7 @@ f.test.describe('Users - Edit User Tests', () => {
         await usersPage.verifyUserInTable(updatedUser!.fullName);
 
         // 7. Cleanup: delete the edited user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(updatedUser!.fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
@@ -347,87 +347,105 @@ f.test.describe('Users - Edit User Tests', () => {
         await usersPage.verifyUserInTable(updatedUser!.fullName);
 
         // 7. Cleanup: delete the edited user
-        await usersPage.deleteUser();
+        await usersPage.deleteUser(updatedUser!.fullName);
         await usersPage.verifyUserDeletedAlert();
     });
 
-    f.test('The user is able to view Email field is disabled - Users settings section @smoke @regression @XR-1632', async ({ usersPage }) => {
+    f.test('The user is able to view Email field is disabled - Users settings section @smoke @regression @XR-1632', async ({ usersPage, request }) => {
         // 1. Create Admin Agent user via API
         const user = await usersPage.createAdminAgentUserViaApi();
         expect(user).toBeDefined();
         expect(user.id).toBeGreaterThan(0);
 
-        // 2. Search for the user in UI
-        await usersPage.searchUser(user.email);
-        await usersPage.verifyUserInTable(user.fullName);
+        try {
+            // 2. Search for the user in UI
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
 
-        // 3. Open user edit form
-        await usersPage.openEditUserForm();
+            // 3. Open user edit form
+            await usersPage.openEditUserForm();
 
-        // 4. Verify email is populated from user object and is disabled/read-only
-        await usersPage.verifyEmailIsDisabled(user.email);
+            // 4. Verify email is populated from user object and is disabled/read-only
+            await usersPage.verifyEmailIsDisabled(user.email);
 
-        // 5. Click back button
-        await usersPage.clickBackButton();
+            // 5. Click back button
+            await usersPage.clickBackButton();
 
-        // 6. Cleanup
-        await usersPage.deleteUser();
-        await usersPage.verifyUserDeletedAlert();
+            // 6. Cleanup: re-filter after Back reset and delete the specific user
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
+            await usersPage.deleteUser(user.fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await UserApiHelper.deleteUser(request, user.id).catch(() => {});
+        }
     });
 
-    f.test('The user is able to change the Phone - Users settings section @smoke @regression @XR-1633', async ({ usersPage }) => {
+    f.test('The user is able to change the Phone - Users settings section @smoke @regression @XR-1633', async ({ usersPage, request }) => {
         // 1. Create Admin Agent user via API
         const user = await usersPage.createAdminAgentUserViaApi();
         expect(user).toBeDefined();
         expect(user.id).toBeGreaterThan(0);
 
-        // 2. Search for the user in UI
-        await usersPage.searchUser(user.email);
-        await usersPage.verifyUserInTable(user.fullName);
+        try {
+            // 2. Search for the user in UI
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
 
-        // 3. Edit phone number
-        const newPhone = `6${DataGenerator.randomNumber(7)}`;
-        await usersPage.editUser({ phone: newPhone });
-        await usersPage.verifyUserEditedAlert();
+            // 3. Edit phone number
+            const newPhone = `6${DataGenerator.randomNumber(7)}`;
+            await usersPage.editUser({ phone: newPhone });
+            await usersPage.verifyUserEditedAlert();
 
-        // 4. Update user object in UserDataStore
-        const updatedUser = UserDataStore.updateUser(user.id, { phone: newPhone });
-        expect(updatedUser?.phone).toBe(newPhone);
+            // 4. Update user object in UserDataStore
+            const updatedUser = UserDataStore.updateUser(user.id, { phone: newPhone });
+            expect(updatedUser?.phone).toBe(newPhone);
 
-        // 5. Verify the updated phone value in the edit form
-        await usersPage.verifyPhoneInEditForm(newPhone);
+            // 5. Verify the updated phone value in the edit form
+            await usersPage.verifyPhoneInEditForm(newPhone);
 
-        // 6. Click back button to return to table
-        await usersPage.clickBackButton();
+            // 6. Click back button to return to table
+            await usersPage.clickBackButton();
 
-        // 7. Cleanup: delete the edited user
-        await usersPage.deleteUser();
-        await usersPage.verifyUserDeletedAlert();
+            // 7. Cleanup: re-filter after Back reset and delete the edited user
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
+            await usersPage.deleteUser(user.fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await UserApiHelper.deleteUser(request, user.id).catch(() => {});
+        }
     });
 
-    f.test('The user is able to change the Language to English - Users settings section @smoke @regression @XR-1634', async ({ usersPage }) => {
+    f.test('The user is able to change the Language to English - Users settings section @smoke @regression @XR-1634', async ({ usersPage, request }) => {
         // 1. Create Admin Agent user via API with Spanish as default language ('es')
         const user = await usersPage.createAdminAgentUserViaApi({ preferredLanguage: 'es' });
         expect(user).toBeDefined();
         expect(user.id).toBeGreaterThan(0);
 
-        // 2. Search for the user in UI
-        await usersPage.searchUser(user.email);
-        await usersPage.verifyUserInTable(user.fullName);
+        try {
+            // 2. Search for the user in UI
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
 
-        // 3. Edit language to English
-        await usersPage.editUser({ language: 'English' });
-        await usersPage.verifyUserEditedAlert();
+            // 3. Edit language to English
+            await usersPage.editUser({ language: 'English' });
+            await usersPage.verifyUserEditedAlert();
 
-        // 4. Verify language changed to English in the edit form
-        await usersPage.verifyLanguageInEditForm('English');
+            // 4. Verify language changed to English in the edit form
+            await usersPage.verifyLanguageInEditForm('English');
 
-        // 5. Click back button to return to table
-        await usersPage.clickBackButton();
+            // 5. Click back button to return to table
+            await usersPage.clickBackButton();
 
-        // 6. Cleanup: delete user
-        await usersPage.deleteUser();
-        await usersPage.verifyUserDeletedAlert();
+            // 6. Cleanup: re-filter after Back reset and delete user
+            await usersPage.searchUser(user.email);
+            await usersPage.verifyUserInTable(user.fullName);
+            await usersPage.deleteUser(user.fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await UserApiHelper.deleteUser(request, user.id).catch(() => {});
+        }
     });
 });
 
@@ -480,9 +498,17 @@ f.test.describe('Users - Edit Language Tests', () => {
         await usersPage.verifyLanguageInEditForm('Español');
         await usersPage.clickBackButton();
 
-        // Cleanup: delete the shared user
-        await usersPage.deleteUser();
+        // Cleanup: re-filter after Back reset and delete the shared user
+        await usersPage.searchUser(sharedUser.email);
+        await usersPage.verifyUserInTable(sharedUser.fullName);
+        await usersPage.deleteUser(sharedUser.fullName);
         await usersPage.verifyUserDeletedAlert();
+    });
+
+    f.test.afterAll(async ({ request }) => {
+        if (sharedUser?.id) {
+            await UserApiHelper.deleteUser(request, sharedUser.id).catch(() => {});
+        }
     });
 });
 
