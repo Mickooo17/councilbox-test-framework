@@ -2644,9 +2644,10 @@ export class AppointmentsPage extends BasePage {
       waitUntil: 'networkidle',
     });
 
-    // Pick first available future date with slots
+    // Wait for calendar day buttons to render before counting (GraphQL loads after networkidle)
     const todayDay = new Date().getDate();
-    const candidateDays = publicPage.locator('button:visible').filter({ hasText: /^\d{1,2}$/ });
+    const candidateDays = publicPage.getByRole('button').filter({ hasText: /^\d{1,2}$/ });
+    await candidateDays.first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
     const count = await candidateDays.count();
     let slotPicked = false;
 
@@ -2658,14 +2659,12 @@ export class AppointmentsPage extends BasePage {
       if (await btn.isDisabled().catch(() => true)) continue;
 
       await btn.click({ force: true });
-      await publicPage.waitForTimeout(800);
       const timeSlot = publicPage
-        .locator('button:visible:not([disabled]), div[role="button"]:visible:not([aria-disabled="true"])')
+        .getByRole('button', { disabled: false })
         .filter({ hasText: /\b\d{2}:\d{2}\b/ })
         .first();
-      if (await timeSlot.isVisible({ timeout: 1500 }).catch(() => false)) {
+      if (await timeSlot.isVisible({ timeout: 2500 }).catch(() => false)) {
         await timeSlot.click({ force: true });
-        await publicPage.waitForTimeout(300);
         slotPicked = true;
         break;
       }

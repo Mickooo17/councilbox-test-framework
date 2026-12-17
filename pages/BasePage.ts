@@ -81,14 +81,18 @@ export class BasePage {
                 await closeBtn.click({ timeout: 1000, force: true }).catch(() => {});
             }
 
-            const versionModal = this.page.locator('.MuiDialog-root, [role="dialog"], .cbx-Modal-container').filter({ hasText: /New version|Nueva versión/i }).first();
+            const versionModal = this.page.getByRole('dialog')
+                .or(this.page.locator('.MuiDialog-root, .cbx-Modal-container'))
+                .filter({ hasText: /New version|Nueva versión|Nova versió|Bertsio berria/i })
+                .first();
             if (await versionModal.isVisible({ timeout: 500 }).catch(() => false)) {
-                const closeBtn = versionModal.locator('button').first();
-                if (await closeBtn.isVisible().catch(() => false)) {
-                    await closeBtn.click().catch(() => {});
+                const modalCloseBtn = versionModal.getByRole('button').first();
+                if (await modalCloseBtn.isVisible().catch(() => false)) {
+                    await modalCloseBtn.click({ force: true }).catch(() => {});
                 } else {
-                    await this.page.keyboard.press('Escape');
+                    await this.page.keyboard.press('Escape').catch(() => {});
                 }
+                await versionModal.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
             }
 
             await this.page.evaluate(() => {
@@ -97,6 +101,7 @@ export class BasePage {
                         (el as HTMLElement).remove();
                     }
                 });
+                document.querySelectorAll('[inert]').forEach(el => el.removeAttribute('inert'));
             }).catch(() => {});
         });
     }

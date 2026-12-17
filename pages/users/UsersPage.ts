@@ -608,14 +608,13 @@ export class UsersPage extends BasePage {
      */
     async clickUserRow(userName: string) {
         await test.step(`Click on user row: "${userName}"`, async () => {
-            let row = this.page.locator('table tbody tr').filter({ hasText: userName }).first();
+            let row = this.page.getByRole('row', { name: userName }).first();
             if (!await row.isVisible({ timeout: 2000 }).catch(() => false)) {
                 await this.searchUser(userName);
-                row = this.page.locator('table tbody tr').filter({ hasText: userName }).first();
+                row = this.page.getByRole('row', { name: userName }).first();
             }
             await row.waitFor({ state: 'visible', timeout: 10000 });
-            const cell = row.locator('td:first-child');
-            await cell.click();
+            await row.getByRole('cell').first().click();
             await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
         });
     }
@@ -1063,8 +1062,13 @@ export class UsersPage extends BasePage {
             await this.dismissModal();
             await expect(this.page).toHaveURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
 
-            await this.page.locator('.slide-in button').first().click({ force: true }).catch(() => {});
-            const roleCombo = this.page.locator('#user-form-role').or(this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })).first();
+            const slideInBtn = this.page.locator('.slide-in button').first();
+            if (await slideInBtn.isVisible({ timeout: 500 }).catch(() => false)) {
+                await slideInBtn.click({ force: true }).catch(() => {});
+            }
+            const roleCombo = this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })
+                .or(this.page.locator('#user-form-role'))
+                .first();
             await roleCombo.waitFor({ state: 'visible', timeout: 10000 });
             await roleCombo.scrollIntoViewIfNeeded();
             await roleCombo.locator('..').click();

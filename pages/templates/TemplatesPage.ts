@@ -41,9 +41,9 @@ export class TemplatesPage extends BasePage {
             .or(page.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]'))
             .first();
         this.tableBody = page.locator('tbody');
-        this.alertMessage = page.locator('[role="status"], [role="alert"], .Toastify__toast').first();
-        this.deleteButton = page.getByRole('button', { name: /Delete|Eliminar/i })
-            .or(page.locator('[role="menuitem"]').filter({ hasText: /Delete|Eliminar/i }))
+        this.alertMessage = page.locator('[role="status"], [role="alert"], .Toastify__toast');
+        this.deleteButton = page.getByRole('menuitem', { name: /Delete|Eliminar/i })
+            .or(page.getByRole('button', { name: /Delete|Eliminar/i }))
             .first();
         this.confirmDeleteButton = page.locator('#panel-confirm-button-accept, #modal-button-accept')
             .or(page.getByRole('dialog').getByRole('button', { name: /Delete|Eliminar|Accept|Aceptar/i }))
@@ -86,9 +86,8 @@ export class TemplatesPage extends BasePage {
 
     async submitCreateForm() {
         await test.step('Submit create form and wait for drawer to close', async () => {
-            await this.createButton.click();
+            await this.runAndWaitForGraphQL(() => this.createButton.click());
             await this.page.waitForURL(/\/drafts$/i, { timeout: 10000 }).catch(() => {});
-            await this.dismissToastOrModal();
         });
     }
 
@@ -102,7 +101,7 @@ export class TemplatesPage extends BasePage {
 
     async verifySuccessAlert() {
         await test.step('Verify template created success alert', async () => {
-            await expect(this.alertMessage).toContainText(MESSAGES.TEMPLATE_CREATED);
+            await expect(this.alertMessage.filter({ hasText: MESSAGES.TEMPLATE_CREATED }).first()).toBeVisible({ timeout: 10000 });
         });
     }
 
@@ -134,7 +133,7 @@ export class TemplatesPage extends BasePage {
 
     async verifyDeleteSuccessAlert() {
         await test.step('Verify template deleted success alert', async () => {
-            await expect(this.alertMessage).toContainText(MESSAGES.TEMPLATE_DELETED);
+            await expect(this.alertMessage.filter({ hasText: MESSAGES.TEMPLATE_DELETED }).first()).toBeVisible({ timeout: 10000 });
         });
     }
 

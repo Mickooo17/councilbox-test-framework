@@ -51,7 +51,7 @@ jobs:
           TEST_FILE: ${{ github.event.inputs.test_file }}
           TEST_TITLE: ${{ github.event.inputs.test_title }}
         run: |
-          ARGS=(--project=Chromium --reporter=line,allure-playwright)
+          ARGS=(--project=Chromium --project=Chromium-account-mutating --reporter=line,allure-playwright)
           if [ -n "$TEST_FILE" ]; then
             ARGS=("$TEST_FILE" "${ARGS[@]}")
           fi

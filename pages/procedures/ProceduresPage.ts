@@ -112,7 +112,9 @@ export class ProceduresPage extends BasePage {
         this.languageOptionItaliano = page.getByText('Italiano').first();
         this.languageOptionEuskera = page.getByText('Euskera').first();
 
-        this.stepsOfProcedureHeading = page.getByRole('heading', { name: /Steps of the procedure|Pasos del procedimiento|Consents|Consentimientos/i }).or(page.getByText(/^Steps of the procedure$|^Pasos del procedimiento$|^CONSENTS$|^CONSENTIMIENTOS$/i)).last();
+        this.stepsOfProcedureHeading = page.getByRole('heading', { name: /Steps of the procedure|Pasos del trámite|Pasos del procedimiento|Consents|Consentimientos/i })
+            .or(page.getByText(/^Steps of the procedure$|^Pasos del trámite$|^Pasos del procedimiento$|^CONSENTS$|^CONSENTIMIENTOS$/i))
+            .last();
         this.consentsHeading = this.stepsOfProcedureHeading;
         this.consentsReorderLabel = page.getByText(/Reorder|Reordenar/i).first();
         this.consentsEditingLabel = page.getByText(/Editing after meeting call|Edición tras convocatoria/i).first();
@@ -134,12 +136,12 @@ export class ProceduresPage extends BasePage {
         this.maxApplicationPeriodLabel = page.getByText(/Maximum application period|Plazo máximo de solicitud/i).first();
         this.automaticCancellationToggleLabel = page.getByText(/Automatic cancellation|Cancelación automática/i).first();
         this.cancelAppointmentToggleLabel = page.getByText(/Cancel appointment|Cancelar cita/i).first();
-        this.internalNotesRequiredCheckbox = page.getByText(/Required to complete the appointment|Obligatorio para completar la cita/i).first();
-        this.conclusionsSignatureCheckbox = page.getByText(/Require participants' signature|Requerir firma de los participantes/i).first();
+        this.internalNotesRequiredCheckbox = page.getByText(/Required to complete the appointment|Requerido para finalizar la cita|Obligatorio para completar la cita/i).first();
+        this.conclusionsSignatureCheckbox = page.getByText(/Require participants' signature|Requerir la firma por parte de los participantes|Requerir firma de los participantes/i).first();
 
         // Agenda
         this.agendaHeading = page.getByRole('heading', { name: /Agenda/i }).or(page.getByText(/^AGENDA$/i)).first();
-        this.timeAllocatedLabel = page.getByText(/Time allocated to each appointment|Tiempo asignado a cada cita/i).first();
+        this.timeAllocatedLabel = page.getByText(/Time allocated to each appointment|Tiempo reservado por cita|Tiempo asignado a cada cita/i).first();
 
         // Evidence
         this.evidenceHeading = page.getByRole('heading', { name: /Evidence|Evidencias/i }).or(page.getByText(/^EVIDENCE$|^EVIDENCIAS$/i)).first();
@@ -154,14 +156,14 @@ export class ProceduresPage extends BasePage {
         // Configuration - Security
         this.securityHeading = page.getByRole('heading', { name: /Security|Seguridad/i }).or(page.getByText(/^Security$|^Seguridad$/i)).first();
         this.secureAccessHeading = page.getByRole('heading', { name: /Secure access|Acceso seguro/i }).or(page.getByText(/^SECURE ACCESS$|^ACCESO SEGURO$/i)).first();
-        this.personalIdentificationText = page.getByText(/Personal identification number or Passport|Documento de identity o Pasaporte/i).first();
+        this.personalIdentificationText = page.getByText(/Personal identification number or Passport|Número de identificación personal DNI o Pasaporte|Documento de identity o Pasaporte/i).first();
         this.appointmentsCompletedText = page.getByText(/Appointments completed|Citas finalizadas/i).first();
         this.accessRolesLabel = page.getByText(/Access roles|Roles de acceso/i).first();
 
         // Documents and Reports
         this.documentsAndReportsHeading = page.getByRole('heading', { name: /Documents and reports|Documentos e informes/i }).or(page.getByText(/^DOCUMENTS AND REPORTS$|^DOCUMENTOS E INFORMES$/i)).first();
         this.signatureVisibilityToggleLabel = page.getByText(/Signature visibility|Visibilidad de firma/i).first();
-        this.automaticReportToggleLabel = page.getByText(/Automatic report|Informe automatico/i).first();
+        this.automaticReportToggleLabel = page.getByText(/Automatic report|Informe automático|Informe automatico/i).first();
     }
 
     /**
@@ -507,10 +509,14 @@ export class ProceduresPage extends BasePage {
             await this.folderTitleInput.waitFor({ state: 'visible', timeout: 10000 });
             await this.folderTitleInput.fill(folderTitle);
 
-            // Save folder
-            const saveBtn = this.page.locator('#-button-accept, button').filter({ hasText: /^SAVE$|^Guardar$/i }).first();
-            await saveBtn.evaluate((el) => (el as HTMLElement).click());
-            await this.page.waitForTimeout(2000);
+            // Save folder and wait for GraphQL mutation before navigating away
+            const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$/i })
+                .or(this.page.locator('#-button-accept'))
+                .first();
+            await this.runAndWaitForGraphQL(
+                () => saveBtn.click({ force: true }),
+                /CreateCompanyStatuteDocument/i
+            );
             await this.dismissToastOrModal();
         });
     }
