@@ -412,10 +412,11 @@ export class InstitutionsPage extends BasePage {
     private async openCompanySettingsSection(topTabPattern?: RegExp, subTabPattern?: RegExp) {
         await this.dismissToastOrModal();
         if (!/\/entities\/edit\/\d+/i.test(this.page.url())) {
-            const accountBtn = this.page.locator('#cbx-header-third-dropdown-user')
-                .or(this.page.getByRole('button', { name: 'Actions Button' }).first())
+            const accountBtn = this.page.getByRole('button', { name: /Button user|Actions Button/i })
+                .or(this.page.locator('#cbx-header-third-dropdown-user'))
                 .first();
             await accountBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await this.dismissToastOrModal();
             await accountBtn.click();
             const companyMenuItem = this.page.locator('#user-settings-edit-company');
             await companyMenuItem.waitFor({ state: 'visible', timeout: 5000 });

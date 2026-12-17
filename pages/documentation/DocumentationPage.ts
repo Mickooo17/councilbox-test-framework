@@ -144,10 +144,7 @@ export class DocumentationPage extends BasePage {
             await this.dismissToastOrModal();
 
             // Locate action menu for that specific file card
-            const card = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: nameWithoutExtension });
-            const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button:has-text("Botón"), button').last();
+            const actionMenu = this.getCardActionMenuButton(nameWithoutExtension);
             await actionMenu.scrollIntoViewIfNeeded().catch(() => {});
             try {
                 await actionMenu.click({ timeout: 3000 });
@@ -158,11 +155,10 @@ export class DocumentationPage extends BasePage {
             // Set up download listener BEFORE clicking download
             const downloadPromise = this.page.waitForEvent('download');
 
-            // Click Download option
-            const downloadOption = this.page.getByRole('menuitem', { name: /Download|Descargar/i })
-                .or(this.page.getByRole('button', { name: /Download|Descargar/i }))
-                .or(this.page.getByText(/Download|Descargar/i))
-                .first();
+            // Click Download option inside the open dropdown menu
+            const openMenu = this.page.getByRole('menu').last();
+            const downloadOption = openMenu.getByRole('menuitem', { name: /^(Download|Descargar|Descarregar|Deskargatu)$/i }).first();
+            await downloadOption.waitFor({ state: 'visible', timeout: 5000 });
             await downloadOption.click();
 
             // Wait for the download to start and verify filename
@@ -218,10 +214,7 @@ export class DocumentationPage extends BasePage {
             await this.dismissToastOrModal();
 
             // Locate action menu for that specific file card
-            const card = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: nameWithoutExtension });
-            const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button:has-text("Botón"), button').last();
+            const actionMenu = this.getCardActionMenuButton(nameWithoutExtension);
             await actionMenu.scrollIntoViewIfNeeded().catch(() => {});
             try {
                 await actionMenu.click({ timeout: 3000 });
@@ -229,11 +222,9 @@ export class DocumentationPage extends BasePage {
                 await actionMenu.evaluate((el) => (el as HTMLElement).click());
             }
 
-            // Click Delete option
-            const deleteOption = this.page.getByRole('menuitem', { name: /Delete|Eliminar/i })
-                .or(this.page.getByRole('button', { name: /Delete|Eliminar/i }))
-                .or(this.page.getByText(/Delete|Eliminar/i))
-                .first();
+            // Click Delete option inside the open dropdown menu
+            const openMenu = this.page.getByRole('menu').last();
+            const deleteOption = openMenu.getByRole('menuitem', { name: /^(Delete|Eliminar|Esborrar|Ezabatu)$/i }).first();
             await deleteOption.waitFor({ state: 'visible', timeout: 5000 });
             await deleteOption.click();
 
@@ -308,22 +299,28 @@ export class DocumentationPage extends BasePage {
         });
     }
 
+    private getCardActionMenuButton(itemName: string): Locator {
+        const card = this.page.locator('#CardsContainerBody > div')
+            .filter({ hasText: itemName })
+            .first();
+        return card.getByRole('button', { name: /More|Botón|Button|Actions/i })
+            .or(card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button'))
+            .last();
+    }
+
     /**
      * Deletes a folder in Documentation.
      */
     async deleteFolder(folderName: string) {
         await test.step(`Delete folder: ${folderName}`, async () => {
             await this.dismissToastOrModal();
-            const card = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: folderName });
-            const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').last();
+            const actionMenu = this.getCardActionMenuButton(folderName);
+            await actionMenu.scrollIntoViewIfNeeded().catch(() => {});
             await actionMenu.waitFor({ state: 'visible', timeout: 5000 });
             await actionMenu.click();
 
-            const deleteOption = this.page.getByRole('menuitem', { name: /Delete|Eliminar/i })
-                .or(this.page.getByText(/Delete|Eliminar/i))
-                .first();
+            const openMenu = this.page.getByRole('menu').last();
+            const deleteOption = openMenu.getByRole('menuitem', { name: /^(Delete|Eliminar|Esborrar|Ezabatu)$/i }).first();
             await deleteOption.waitFor({ state: 'visible', timeout: 5000 });
             await deleteOption.click();
 
@@ -338,19 +335,15 @@ export class DocumentationPage extends BasePage {
 
     private async renameCardItem(oldToken: string, newTitle: string) {
         await this.dismissToastOrModal();
-        const card = this.page.locator('#CardsContainerBody')
-            .locator('div')
-            .filter({ hasText: oldToken });
-        const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').last();
+        const actionMenu = this.getCardActionMenuButton(oldToken);
         await actionMenu.scrollIntoViewIfNeeded().catch(() => {});
         await actionMenu.waitFor({ state: 'visible', timeout: 10000 });
         await actionMenu.click();
 
-        const editOption = this.page.getByRole('menuitem', { name: /Rename|Renombrar|^Edit$|^Editar$/i })
-            .or(this.page.locator('[role="menuitem"], .MuiPopover-root li, .MuiPopover-root div').filter({ hasText: /^Rename$|^Renombrar$|^Edit$|^Editar$/i }))
-            .first();
+        const openMenu = this.page.getByRole('menu').last();
+        const editOption = openMenu.getByRole('menuitem', { name: /^(Rename|Renombrar|Edit|Editar|Canviar el nom|Berrizendatu)$/i }).first();
         await editOption.waitFor({ state: 'visible', timeout: 5000 });
-        await editOption.click({ force: true });
+        await editOption.click();
 
         const dialog = this.page.getByRole('dialog').or(this.page.locator('.MuiDialog-paper')).first();
         await dialog.waitFor({ state: 'visible', timeout: 5000 });

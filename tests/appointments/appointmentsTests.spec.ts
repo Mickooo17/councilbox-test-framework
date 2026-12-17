@@ -75,7 +75,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
     // 7. Verify the "Details" window appears with status, modified by, date, reason, and observations
     await appointmentsPage.verifyCanceledAppointmentDetailsWindow({
-      canceledBy: 'Ammar Mičijević',
+      canceledBy: 'Ammar Micijevic',
       reason: 'Unavailability',
       observations: cancelObservations,
       participantName: 'Ammar Micijevic',

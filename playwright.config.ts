@@ -48,6 +48,7 @@ export default defineConfig({
     },
     {
       name: 'Chromium',
+      testIgnore: accountMutatingSpecs,
       use: {
         ...devices['Desktop Chrome'],
         extraHTTPHeaders: clientHints('Google Chrome', chromeMajor),
@@ -55,6 +56,18 @@ export default defineConfig({
         storageState: 'playwright/.auth/user.json',
       },
       dependencies: ['setup'],
+    },
+    {
+      name: 'Chromium-account-mutating',
+      testMatch: accountMutatingSpecs,
+      use: {
+        ...devices['Desktop Chrome'],
+        extraHTTPHeaders: clientHints('Google Chrome', chromeMajor),
+        launchOptions: chromiumLaunchOptions,
+        storageState: 'playwright/.auth/user.json',
+      },
+      // Run after Chromium finishes so language/profile edits on the shared account never race with parallel tests
+      dependencies: ['setup', ...(process.env.TEST_FILE ? [] : ['Chromium'])],
     },
     {
       name: 'Firefox',

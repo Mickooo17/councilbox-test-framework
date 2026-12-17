@@ -35,7 +35,9 @@ export class TagsPage extends BasePage {
 
     constructor(page: Page) {
         super(page);
-        this.tagsTab = page.locator('button, [role="tab"]').filter({ hasText: /Tags|Etiquetas/i }).first();
+        this.tagsTab = page.getByRole('tab', { name: /Tags|Etiquetas/i })
+            .or(page.getByRole('button', { name: /Tags|Etiquetas/i }))
+            .first();
         this.createTagButton = page.locator('#add-procedure-button, #add-tag-button, button:has(.ri-add-line), .MuiFab-root').first();
         this.tagKeyInput = page.locator('#company-tag-key');
         this.tagValueInput = page.locator('#company-tag-value');
