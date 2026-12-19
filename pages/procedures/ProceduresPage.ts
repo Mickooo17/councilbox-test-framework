@@ -1267,17 +1267,18 @@ export class ProceduresPage extends BasePage {
             expect(await fieldTextareas.count()).toBe(options.fields.length);
 
             for (let i = 0; i < options.fields.length; i++) {
-                await fieldTextareas.nth(i).fill(options.fields[i].label);
+                const field = options.fields[i]!;
+                await fieldTextareas.nth(i).fill(field.label);
 
-                if (options.fields[i].required !== undefined) {
+                if (field.required !== undefined) {
                     // Checkbox 0 is consent-level "Optional"; Field i's "Required" checkbox follows sequentially after index 0
                     const fieldCheckbox = drawer.locator('input[type="checkbox"]').nth(i + 1);
                     const isChecked = await fieldCheckbox.isChecked();
-                    if (isChecked !== options.fields[i].required) {
+                    if (isChecked !== field.required) {
                         await fieldCheckbox.evaluate(el => (el as HTMLElement).click());
                         await this.page.waitForTimeout(200);
                     }
-                    if (options.fields[i].required) {
+                    if (field.required) {
                         await expect(fieldCheckbox).toBeChecked();
                     } else {
                         await expect(fieldCheckbox).not.toBeChecked();

@@ -1,4 +1,68 @@
 const fs = require('fs');
+const { loadTriageSummary } = require('./triage-summary');
+
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildTriageHtml(triage) {
+  if (!triage) return '';
+
+  const modeBadge = triage.usedAI ? 'AI (Gemini)' : 'Heuristic';
+  const summaryLine = triage.summary
+    ? `<div style="font-size:12px; color:#4b5563; line-height:1.45; margin-bottom:10px;">${escapeHtml(triage.summary)}</div>`
+    : '';
+
+  const itemsHtml = triage.topCauses.map((rc, idx) => {
+    const conf = rc.confidence !== null ? ` &bull; ${rc.confidence}% confidence` : '';
+    const countLabel = `${rc.testCount} test${rc.testCount === 1 ? '' : 's'}`;
+    const actionHtml = rc.suggestedAction
+      ? `<div style="font-size:11px; color:#374151; margin-top:4px;"><strong>Next step:</strong> ${escapeHtml(rc.suggestedAction)}</div>`
+      : '';
+    const divider = idx < triage.topCauses.length - 1 ? 'border-bottom:1px solid #e5e7eb; padding-bottom:10px; margin-bottom:10px;' : '';
+
+    return `
+      <div style="${divider}">
+        <div style="font-size:12px; color:#111827; font-weight:700; line-height:1.4;">
+          ${idx + 1}. ${escapeHtml(rc.categoryLabel)}
+          <span style="font-weight:500; color:#6b7280;"> &middot; ${countLabel}${conf}</span>
+        </div>
+        <div style="font-size:12px; color:#374151; line-height:1.4; margin-top:2px;">${escapeHtml(rc.title)}</div>
+        ${actionHtml}
+      </div>`;
+  }).join('');
+
+  const moreHtml = triage.remainingCount > 0
+    ? `<div style="font-size:11px; color:#6b7280; margin-top:10px;">+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the AI Triage artifact or Allure Report for full details.</div>`
+    : '';
+
+  return `
+          <!-- AI Failure Triage -->
+          <tr>
+            <td style="padding:18px 32px 0 32px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+                <tr>
+                  <td style="padding:14px 16px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px;">
+                      <tr>
+                        <td style="font-size:13px; color:#111827; font-weight:700;">🤖 AI Failure Triage</td>
+                        <td align="right" style="font-size:11px; color:#4f46e5; font-weight:600;">${triage.failures} failure${triage.failures === 1 ? '' : 's'} &rarr; ${triage.totalRootCauses} root cause${triage.totalRootCauses === 1 ? '' : 's'} &middot; ${escapeHtml(modeBadge)}</td>
+                      </tr>
+                    </table>
+                    ${summaryLine}
+                    ${itemsHtml}
+                    ${moreHtml}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`;
+}
 
 function generateEmailHtml() {
   const buildNumber = process.env.BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || '1';
@@ -18,7 +82,7 @@ function generateEmailHtml() {
     // fallback if files missing
   }
 
-  const isSuccess = failed === 0;
+  const isSuccess = failed === 0 && broken === 0;
   const passRate = total > 0 ? Math.round((passed / total) * 100) : (isSuccess ? 100 : 0);
 
   // Calculate progress bar widths
@@ -60,16 +124,18 @@ function generateEmailHtml() {
   if (isSuccess && broken === 0 && skipped === 0) {
     bannerText = 'All automated tests completed successfully. No failures detected.';
   } else if (isSuccess) {
-    const note = [];
-    if (broken > 0) note.push(`${broken} broken`);
-    if (skipped > 0) note.push(`${skipped} skipped`);
-    bannerText = `No failures detected. ${note.join(' and ')} test(s) may need a quick look before release.`;
+    bannerText = `No failures detected. ${skipped} skipped test(s) may need a quick look before release.`;
   } else {
     bannerIcon = '❌';
-    bannerText = `${failed} test(s) failed out of ${total}. Check Allure Report for full failure trace.`;
+    const issues = [];
+    if (failed > 0) issues.push(`${failed} failed`);
+    if (broken > 0) issues.push(`${broken} broken`);
+    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check Allure Report for full failure trace.`;
     bannerBg = '#fef2f2';
     bannerColor = '#991b1b';
   }
+
+  const triageHtml = buildTriageHtml(loadTriageSummary());
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -212,6 +278,7 @@ function generateEmailHtml() {
               </table>
             </td>
           </tr>
+${triageHtml}
 
           <!-- CTA buttons -->
           <tr>

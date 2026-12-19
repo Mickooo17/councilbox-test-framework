@@ -895,7 +895,7 @@ export class ActivityPage extends BasePage {
       const lines = content.split(/\r?\n/).filter(line => line.trim().length > 0);
       expect(lines.length).toBeGreaterThan(0);
 
-      const headerLine = lines[0];
+      const headerLine = lines[0]!;
       const delimiter = headerLine.includes(';') ? ';' : headerLine.includes('\t') ? '\t' : ',';
       const headers = headerLine.split(delimiter).map(h => h.replace(/^["']|["']$/g, '').trim());
 
@@ -958,9 +958,9 @@ export class ActivityPage extends BasePage {
       expect(texts.length).toBeGreaterThan(0);
 
       // Verify that options are sorted alphabetically by first name/word
-      const firstWords = texts.map(t => t.split(/\s+/)[0].toLowerCase());
+      const firstWords = texts.map(t => (t.split(/\s+/)[0] ?? '').toLowerCase());
       for (let i = 0; i < firstWords.length - 1; i++) {
-        expect(firstWords[i].localeCompare(firstWords[i + 1]) <= 0).toBeTruthy();
+        expect(firstWords[i]!.localeCompare(firstWords[i + 1]!) <= 0).toBeTruthy();
       }
 
       await this.page.keyboard.press('Escape');

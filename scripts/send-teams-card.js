@@ -2,6 +2,108 @@ const fs = require('fs');
 const https = require('https');
 const http = require('http');
 const { URL } = require('url');
+const { loadTriageSummary } = require('./triage-summary');
+
+function buildTriageCardContainer(triage) {
+  if (!triage) return null;
+
+  const modeBadge = triage.usedAI ? 'AI (Gemini)' : 'Heuristic';
+  const items = [
+    {
+      type: 'ColumnSet',
+      columns: [
+        {
+          type: 'Column',
+          width: 'stretch',
+          items: [
+            {
+              type: 'TextBlock',
+              text: '🤖 AI Failure Triage',
+              weight: 'Bolder',
+              size: 'Small',
+              spacing: 'None',
+            },
+          ],
+        },
+        {
+          type: 'Column',
+          width: 'auto',
+          items: [
+            {
+              type: 'TextBlock',
+              text: `${triage.failures} failure${triage.failures === 1 ? '' : 's'} → ${triage.totalRootCauses} root cause${triage.totalRootCauses === 1 ? '' : 's'} · ${modeBadge}`,
+              size: 'Small',
+              color: 'Accent',
+              weight: 'Bolder',
+              spacing: 'None',
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  if (triage.summary) {
+    items.push({
+      type: 'TextBlock',
+      text: triage.summary,
+      wrap: true,
+      isSubtle: true,
+      size: 'Small',
+      spacing: 'Small',
+    });
+  }
+
+  triage.topCauses.forEach((rc, idx) => {
+    const conf = rc.confidence !== null ? ` · ${rc.confidence}% confidence` : '';
+    const countLabel = `${rc.testCount} test${rc.testCount === 1 ? '' : 's'}`;
+    items.push({
+      type: 'TextBlock',
+      text: `**${idx + 1}. ${rc.categoryLabel}** · ${countLabel}${conf}`,
+      wrap: true,
+      size: 'Small',
+      spacing: idx === 0 ? 'Medium' : 'Small',
+      separator: idx > 0,
+    });
+    items.push({
+      type: 'TextBlock',
+      text: rc.title,
+      wrap: true,
+      size: 'Small',
+      spacing: 'None',
+    });
+    if (rc.suggestedAction) {
+      items.push({
+        type: 'TextBlock',
+        text: `**Next step:** ${rc.suggestedAction}`,
+        wrap: true,
+        isSubtle: true,
+        size: 'Small',
+        spacing: 'None',
+      });
+    }
+  });
+
+  if (triage.remainingCount > 0) {
+    items.push({
+      type: 'TextBlock',
+      text: `+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the AI Triage artifact or Allure Report for full details.`,
+      wrap: true,
+      isSubtle: true,
+      size: 'Small',
+      spacing: 'Small',
+    });
+  }
+
+  return {
+    type: 'Container',
+    style: 'default',
+    bleed: false,
+    spacing: 'Medium',
+    separator: true,
+    items,
+  };
+}
 
 async function sendTeamsCard() {
   const webhookUrl = process.env.TEAMS_WEBHOOK_URL;
@@ -36,7 +138,7 @@ async function sendTeamsCard() {
     // fallback
   }
 
-  const isSuccess = failed === 0;
+  const isSuccess = failed === 0 && broken === 0;
   const passRate = total > 0 ? Math.round((passed / total) * 100) : (isSuccess ? 100 : 0);
 
   const statusText = isSuccess ? '✔  PASSED' : '✖  FAILED';
@@ -57,16 +159,17 @@ async function sendTeamsCard() {
   if (isSuccess && broken === 0 && skipped === 0) {
     bannerText = '🎉 All automated tests completed successfully. No failures detected.';
   } else if (isSuccess) {
-    const note = [];
-    if (broken > 0) note.push(`${broken} broken`);
-    if (skipped > 0) note.push(`${skipped} skipped`);
-    bannerText = `No failures detected. ${note.join(' and ')} tests may need a quick look before release.`;
+    bannerText = `No failures detected. ${skipped} skipped tests may need a quick look before release.`;
   } else {
     bannerIcon = '❌';
-    bannerText = `${failed} test(s) failed out of ${total}. Check Allure Report for full failure trace.`;
+    const issues = [];
+    if (failed > 0) issues.push(`${failed} failed`);
+    if (broken > 0) issues.push(`${broken} broken`);
+    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check Allure Report for full failure trace.`;
   }
 
   // Progress bar column widths (minimum width 1 if count > 0)
+  const triageContainer = buildTriageCardContainer(loadTriageSummary());
   const pWidth = passed > 0 ? passed : 0;
   const bWidth = broken > 0 ? broken : 0;
   const sWidth = skipped > 0 ? skipped : 0;
@@ -556,6 +659,7 @@ async function sendTeamsCard() {
           }
         ]
       },
+      ...(triageContainer ? [triageContainer] : []),
       {
         type: 'ActionSet',
         spacing: 'Medium',

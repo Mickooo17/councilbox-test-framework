@@ -6,8 +6,7 @@ const folders = [
   'allure-report',
   'playwright-report',
   'test-results',
-  'junit-results',
-  'test-data'
+  'junit-results'
 ];
 
 folders.forEach(folder => {

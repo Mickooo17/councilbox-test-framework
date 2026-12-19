@@ -379,13 +379,13 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
 
     f.test('The professional role cannot import or upload templates - Templates @OVAC-5703 @regression', async ({ templatesPage }) => {
         // 1-3. Navigate to Templates page and verify Professional cannot upload or import templates
-        await templatesPage.navigateToTemplates(1112);
+        await templatesPage.navigateToTemplates();
         await templatesPage.verifyProfessionalCannotUploadOrImportTemplates();
     });
 
     f.test('The super administrator/administrator is able to enable/disable template - Templates @OVAC-5518 @regression', async ({ templatesPage }) => {
         // 1-4. Navigate to Templates page, create template, toggle enable/disable, and verify status change
-        await templatesPage.navigateToTemplates(1112);
+        await templatesPage.navigateToTemplates();
         const draftData = DataGenerator.randomTemplateData();
         await templatesPage.createTemplate(draftData);
         await templatesPage.verifySuccessAlert();

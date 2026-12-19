@@ -8,31 +8,54 @@ if (!fs.existsSync(allureResultsDir)) {
   fs.mkdirSync(allureResultsDir);
 }
 
+const appConfigPath = path.join(__dirname, 'Application.json');
+const testEnv = (process.env.TEST_ENV || 'staging').trim();
+let configuredBaseUrl = '';
+try {
+  const appConfig = JSON.parse(fs.readFileSync(appConfigPath, 'utf8'));
+  configuredBaseUrl = appConfig[testEnv]?.baseUrl || '';
+} catch {
+  // fallback to env var / empty if Application.json cannot be read
+}
+
+const isGitHubActions = process.env.GITHUB_ACTIONS === 'true';
+const isJenkins = Boolean(process.env.JENKINS_URL);
+const buildNumber = process.env.BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || 'local';
+const branch = process.env.GIT_BRANCH || process.env.GITHUB_REF_NAME || 'main';
+const baseUrl = process.env.BASE_URL || configuredBaseUrl || 'N/A';
+const browser = process.env.PLAYWRIGHT_PROJECT || process.env.BROWSER || 'Chromium';
+const ciRunUrl = isGitHubActions && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
+  ? `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+  : (process.env.BUILD_URL || '');
+
 // --- Executor ---
-// Uses Jenkins env vars when available, falls back to local values
+// Detects GitHub Actions, Jenkins, or local execution dynamically
 const executor = {
-  name: process.env.NODE_NAME || 'Jenkins',
-  type: 'jenkins',
-  url: process.env.JENKINS_URL || '',
-  buildOrder: process.env.BUILD_NUMBER || '',
-  buildName: `Build #${process.env.BUILD_NUMBER || 'local'}`,
-  buildUrl: process.env.BUILD_URL || '',
+  name: isGitHubActions ? 'GitHub Actions' : (process.env.NODE_NAME || (isJenkins ? 'Jenkins' : 'Local')),
+  type: isGitHubActions ? 'github' : (isJenkins ? 'jenkins' : 'local'),
+  url: isGitHubActions
+    ? (process.env.GITHUB_SERVER_URL || 'https://github.com')
+    : (process.env.JENKINS_URL || ''),
+  buildOrder: buildNumber === 'local' ? '' : buildNumber,
+  buildName: `Build #${buildNumber}`,
+  buildUrl: ciRunUrl,
   reportName: 'Councilbox Playwright Report',
-  reportUrl: process.env.FINAL_REPORT_URL || '',
+  reportUrl: process.env.FINAL_REPORT_URL || process.env.REPORT_URL || '',
 };
 fs.writeFileSync(path.join(allureResultsDir, 'executor.json'), JSON.stringify(executor, null, 2));
 
 // --- Environment ---
 const envProps = [
-  `Browser=Chromium`,
+  `Browser=${browser}`,
   `Framework=Playwright`,
   `Node.js=${process.version}`,
   `OS=${os.type()} ${os.release()}`,
-  `Build=${process.env.BUILD_NUMBER || 'local'}`,
-  `Jenkins.URL=${process.env.JENKINS_URL || 'N/A'}`,
-  `Executor=${process.env.NODE_NAME || os.hostname()}`,
-  `Branch=${process.env.GIT_BRANCH || 'main'}`,
-  `Base.URL=${process.env.BASE_URL || 'https://qa.ovac.councilbox.com/admin'}`,
+  `Env=${testEnv}`,
+  `Build=${buildNumber}`,
+  `CI.URL=${ciRunUrl || 'N/A'}`,
+  `Executor=${executor.name}`,
+  `Branch=${branch}`,
+  `Base.URL=${baseUrl}`,
 ];
 fs.writeFileSync(path.join(allureResultsDir, 'environment.properties'), envProps.join('\n'));
 

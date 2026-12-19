@@ -132,33 +132,4 @@ export const test = base.extend<{
   },
 });
 
-// Attach screenshot and video for failed tests
-test.afterEach(async ({ page }, testInfo) => {
-  if (testInfo.status !== testInfo.expectedStatus) {
-    // Screenshot
-    if (page && !page.isClosed()) {
-      try {
-        const screenshot = await page.screenshot();
-        testInfo.attachments.push({
-          name: 'screenshot',
-          contentType: 'image/png',
-          body: screenshot,
-        });
-      } catch (err) {
-        console.warn(`[afterEach] Could not capture screenshot:`, err);
-      }
-    }
-
-    // Video (if available)
-    const videoPath = testInfo.attachments.find(a => a.name === 'video')?.path;
-    if (videoPath && fs.existsSync(videoPath)) {
-      testInfo.attachments.push({
-        name: 'video',
-        path: videoPath,
-        contentType: 'video/webm',
-      });
-    }
-  }
-});
-
 export { expect };

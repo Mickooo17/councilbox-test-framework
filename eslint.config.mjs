@@ -11,6 +11,7 @@ export default [
       'test-results/**',
       'junit-results/**',
       'playwright/.auth/**',
+      '.claude/**',
     ],
   },
   {

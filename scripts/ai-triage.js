@@ -1,44 +1,39 @@
 /**
  * AI Failure Triage
- * ------------------
- * Čita allure-results nakon Playwright runa, skuplja SVE padove (error, korak koji je pao,
- * error-context / ARIA snapshot), grupiše ih po uzroku i šalje Geminiju na klasifikaciju.
+ * -----------------
+ * Reads allure-results after a Playwright run, collects ALL failures (error, failed step,
+ * error-context / ARIA snapshot), groups them by signature, and sends them to Gemini for classification.
  *
- * Izlaz:
- *   ai-triage/triage.json   – strukturisan rezultat (za email/Teams/kasnije automatizacije)
- *   ai-triage/triage.md     – čitljiv izvještaj
- *   $GITHUB_STEP_SUMMARY    – isti izvještaj u GitHub Actions summary (ako postoji)
+ * Output:
+ *   ai-triage/triage.json   - structured JSON (for email/Teams/downstream automation)
+ *   ai-triage/triage.md     - human-readable report
+ *   $GITHUB_STEP_SUMMARY    - same report in the GitHub Actions summary (when present)
  *
  * Env:
- *   GEMINI_API_KEY   – ako nije postavljen, radi se samo lokalno grupisanje (bez AI-ja)
- *   GEMINI_MODEL     – default: gemini-2.5-flash
- *   TRIAGE_LATEST_RUN=true – lokalno: uzmi samo zadnji run iz allure-results (CI ima samo jedan)
+ *   GEMINI_API_KEY         - if unset, only local heuristic grouping runs (no AI call)
+ *   GEMINI_MODEL           - default: gemini-helium
+ *   GEMINI_THINKING_LEVEL  - optional: MINIMAL | LOW | MEDIUM | HIGH | XHIGH (default: MEDIUM for gemini-helium)
+ *   TRIAGE_LATEST_RUN=true - locally: keep only the latest run from allure-results (CI has only one)
  *
- * Skripta NIKAD ne obara build (uvijek exit 0).
+ * This script NEVER fails the build (always exits 0).
  */
 const fs = require('fs');
 const path = require('path');
+const { TRIAGE_CATEGORIES, redactSensitiveData } = require('./triage-summary');
 
 const RESULTS_DIR = process.env.ALLURE_RESULTS_DIR || 'allure-results';
 const OUT_DIR = 'ai-triage';
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
+const THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || (MODEL === 'gemini-helium' ? 'MEDIUM' : '')).trim().toUpperCase();
 const API_KEY = process.env.GEMINI_API_KEY;
-const MAX_CONTEXT_CHARS = 2500; // po padu, za error-context (ARIA snapshot)
+const MAX_CONTEXT_CHARS = 2500; // per failure, for error-context (ARIA snapshot)
 const MAX_ERROR_CHARS = 1200;
 
-const CATEGORIES = {
-  PRODUCT_BUG: '🐞 Pravi bug u aplikaciji',
-  LOCATOR_CHANGE: '🎯 Promijenjen UI / lokator',
-  FLAKY_TIMING: '⏱️ Flaky / timing',
-  TEST_DATA: '🧪 Test data',
-  ENVIRONMENT: '🌐 Okruženje / mreža / staging',
-  TEST_CODE_BUG: '🧩 Bug u test kodu',
-  UNKNOWN: '❓ Nejasno',
-};
+const CATEGORIES = TRIAGE_CATEGORIES;
 
 // ---------- helpers ----------
 const stripAnsi = (s = '') => s.replace(/\u001b\[[0-9;]*m/g, '');
-const clip = (s = '', n) => (s.length > n ? s.slice(0, n) + '\n…[skraćeno]' : s);
+const clip = (s = '', n) => (s.length > n ? s.slice(0, n) + '\n…[truncated]' : s);
 
 function label(result, name) {
   return (result.labels || []).filter(l => l.name === name).map(l => l.value);
@@ -61,7 +56,7 @@ function findAttachment(steps, attachments, name) {
   return all.find(a => a.name === name);
 }
 
-/** Normalizuje error u "potpis" da bi isti uzrok završio u istoj grupi. */
+/** Normalizes an error into a signature so identical root causes land in the same group. */
 function signature(error, failedStep) {
   const firstLine = stripAnsi(error).split('\n').find(l => l.trim()) || '';
   const norm = firstLine
@@ -82,7 +77,7 @@ function heuristicCategory(error) {
   return 'UNKNOWN';
 }
 
-// ---------- 1) učitaj padove ----------
+// ---------- 1) load failures ----------
 function loadFailures() {
   if (!fs.existsSync(RESULTS_DIR)) return [];
   let results = fs.readdirSync(RESULTS_DIR)
@@ -91,7 +86,7 @@ function loadFailures() {
     .filter(Boolean);
 
   if (process.env.TRIAGE_LATEST_RUN === 'true' && results.length) {
-    // lokalno allure-results gomila više runova: uzmi rezultate zadnjeg runa (praznina > 30 min = novi run)
+    // locally allure-results accumulates multiple runs: keep only the latest run (gap > 30 min = new run)
     const sorted = [...results].sort((a, b) => b.start - a.start);
     const kept = [sorted[0]];
     for (let i = 1; i < sorted.length; i++) {
@@ -101,7 +96,7 @@ function loadFailures() {
     results = kept;
   }
 
-  // ako se isti test pojavi više puta (retries), zadrži zadnji rezultat
+  // if the same test appears multiple times (retries), keep the latest result
   const latestByHistory = new Map();
   for (const r of results) {
     const key = r.historyId || r.fullName + r.name;
@@ -136,7 +131,7 @@ function loadFailures() {
   return failures;
 }
 
-// ---------- 2) lokalno grupisanje ----------
+// ---------- 2) local grouping ----------
 function preGroup(failures) {
   const groups = new Map();
   for (const f of failures) {
@@ -152,54 +147,64 @@ async function askGemini(groups) {
   const payload = groups.map(g => ({
     groupId: g.groupId,
     count: g.items.length,
-    tests: g.items.map(f => ({ id: f.id, name: f.name, location: f.location, failedStep: f.failedStep })),
-    // detalje šaljemo samo za prvi test u grupi – ostali imaju isti potpis greške
+    tests: g.items.map(f => ({
+      id: f.id,
+      name: redactSensitiveData(f.name),
+      location: redactSensitiveData(f.location),
+      failedStep: redactSensitiveData(f.failedStep),
+    })),
+    // send details only for the first test in the group — the rest share the same error signature
     sample: {
-      error: g.items[0].error,
-      errorContext: g.items[0].errorContext,
+      error: redactSensitiveData(g.items[0].error),
+      errorContext: redactSensitiveData(g.items[0].errorContext),
     },
   }));
 
-  const prompt = `Ti si senior QA inženjer koji radi triage padova Playwright E2E testova (TypeScript, staging okruženje).
-Dobijaš grupe padova (već grupisane po sličnoj grešci). Za svaku grupu odredi pravi uzrok.
-Grupe slobodno spoji ako imaju isti stvarni uzrok.
+  const prompt = `You are a senior QA engineer triaging Playwright E2E test failures (TypeScript, staging environment).
+You receive failure groups (already pre-grouped by similar error signature). Determine the root cause for each group.
+You may merge groups if they share the same underlying root cause.
 
-Kategorije (koristi tačno jedan ključ):
-- PRODUCT_BUG: aplikacija se ponaša pogrešno (pogrešni podaci, greška u UI-ju, 500 iz backenda...)
-- LOCATOR_CHANGE: UI se promijenio pa lokator više ne pogađa element (element postoji pod drugim imenom/ulogom u snapshotu)
-- FLAKY_TIMING: element se pojavi ali prekasno, race condition, animacije, networkidle
-- TEST_DATA: podaci ne postoje, duplikati, prethodni test ih je obrisao/izmijenio
-- ENVIRONMENT: staging nedostupan, mreža, auth/sesija istekla, WAF
-- TEST_CODE_BUG: greška u samom test kodu
-- UNKNOWN: nema dovoljno dokaza
+Categories (use exactly one key):
+- PRODUCT_BUG: the application behaves incorrectly (wrong data, UI error, backend 500, etc.)
+- LOCATOR_CHANGE: the UI changed so the locator no longer matches (the element exists under a different label/role in the snapshot)
+- FLAKY_TIMING: the element appears too late, race condition, animations, networkidle
+- TEST_DATA: missing data, duplicates, deleted/modified by another test
+- ENVIRONMENT: staging unavailable, network error, expired auth/session, WAF
+- TEST_CODE_BUG: bug in the test code itself
+- UNKNOWN: not enough evidence
 
-Pravila:
-- "errorContext" je ARIA snapshot stranice u trenutku pada – koristi ga kao glavni dokaz (npr. ako lokator traži "CIF" a snapshot pokazuje polje "Tax ID", to je LOCATOR_CHANGE).
-- Ne izmišljaj. Ako nisi siguran, snizi confidence.
-- Piši kratko, na bosanskom jeziku.
+Rules:
+- "errorContext" is the ARIA snapshot of the page at the moment of failure — use it as primary evidence (e.g., if a locator looks for "CIF" while the snapshot shows "Tax ID", that is LOCATOR_CHANGE).
+- Do not fabricate details. Lower confidence when uncertain.
+- Write concisely in English.
 
-Vrati ISKLJUČIVO JSON u formatu:
+Return ONLY valid JSON in this format:
 {
-  "summary": "1-2 rečenice: koliko padova, koliko stvarnih uzroka, šta je najhitnije",
+  "summary": "1-2 sentences: how many failures, how many root causes, and what is most urgent",
   "rootCauses": [
     {
-      "title": "kratak naziv uzroka",
+      "title": "short root cause title",
       "category": "PRODUCT_BUG|LOCATOR_CHANGE|FLAKY_TIMING|TEST_DATA|ENVIRONMENT|TEST_CODE_BUG|UNKNOWN",
       "confidence": 0.0,
       "groupIds": ["G1"],
-      "evidence": "šta u erroru/snapshotu to dokazuje",
-      "suggestedAction": "konkretan sljedeći korak (npr. novi lokator, prijaviti bug, povećati timeout...)"
+      "evidence": "what in the error/snapshot proves this",
+      "suggestedAction": "concrete next step (e.g., update locator, file a bug, increase timeout...)"
     }
   ]
 }
 
-Padovi:
+Failures:
 ${JSON.stringify(payload, null, 1)}`;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+  const generationConfig = {
+    temperature: 0.2,
+    responseMimeType: 'application/json',
+    ...(THINKING_LEVEL ? { thinkingConfig: { thinkingLevel: THINKING_LEVEL } } : {}),
+  };
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+    generationConfig,
   };
 
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -215,7 +220,7 @@ ${JSON.stringify(payload, null, 1)}`;
     }
     const errText = await res.text();
     if ((res.status === 429 || res.status >= 500) && attempt < 3) {
-      console.log(`Gemini ${res.status}, pokušaj ${attempt}/3, čekam…`);
+      console.log(`Gemini ${res.status}, attempt ${attempt}/3, retrying…`);
       await new Promise(r => setTimeout(r, attempt * 15000));
       continue;
     }
@@ -223,10 +228,10 @@ ${JSON.stringify(payload, null, 1)}`;
   }
 }
 
-// ---------- 4) fallback bez AI-ja ----------
+// ---------- 4) fallback without AI ----------
 function heuristicTriage(groups) {
   return {
-    summary: `${groups.reduce((n, g) => n + g.items.length, 0)} padova u ${groups.length} grupa (bez AI analize – heuristika).`,
+    summary: `${groups.reduce((n, g) => n + g.items.length, 0)} failure(s) in ${groups.length} group(s) (heuristic grouping, no AI analysis).`,
     rootCauses: groups.map(g => ({
       title: g.signature.split(' || ')[1] || g.signature,
       category: heuristicCategory(g.items[0].error),
@@ -238,13 +243,13 @@ function heuristicTriage(groups) {
   };
 }
 
-// ---------- 5) izvještaj ----------
+// ---------- 5) markdown report ----------
 function toMarkdown(triage, groups, failures, usedAI) {
   const byGroup = Object.fromEntries(groups.map(g => [g.groupId, g.items]));
   const lines = [];
   lines.push(`## 🤖 AI Failure Triage`);
   lines.push('');
-  lines.push(`**${failures.length} padova → ${triage.rootCauses.length} uzroka** · ${usedAI ? `model: \`${MODEL}\`` : 'heuristika (bez AI)'}`);
+  lines.push(`**${failures.length} failure(s) → ${triage.rootCauses.length} root cause(s)** · ${usedAI ? `model: \`${MODEL}\`` : 'heuristic (no AI)'}`);
   lines.push('');
   if (triage.summary) lines.push(`> ${triage.summary}`, '');
 
@@ -253,7 +258,7 @@ function toMarkdown(triage, groups, failures, usedAI) {
     const n = (rc.groupIds || []).reduce((s, id) => s + (byGroup[id]?.length || 0), 0);
     counts[rc.category] = (counts[rc.category] || 0) + n;
   }
-  lines.push('| Kategorija | Padova |', '|---|---|');
+  lines.push('| Category | Failures |', '|---|---|');
   for (const [cat, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
     lines.push(`| ${CATEGORIES[cat] || cat} | ${n} |`);
   }
@@ -263,14 +268,14 @@ function toMarkdown(triage, groups, failures, usedAI) {
     .map(rc => ({ ...rc, tests: (rc.groupIds || []).flatMap(id => byGroup[id] || []) }))
     .sort((a, b) => b.tests.length - a.tests.length)
     .forEach((rc, i) => {
-      const conf = rc.confidence != null ? ` · sigurnost ${Math.round(rc.confidence * 100)}%` : '';
+      const conf = rc.confidence != null ? ` · confidence ${Math.round(rc.confidence * 100)}%` : '';
       lines.push(`### ${i + 1}. ${rc.title}`);
-      lines.push(`${CATEGORIES[rc.category] || rc.category} · **${rc.tests.length} test(ova)**${conf}`);
+      lines.push(`${CATEGORIES[rc.category] || rc.category} · **${rc.tests.length} test(s)**${conf}`);
       lines.push('');
-      if (rc.evidence) lines.push(`**Dokaz:** ${rc.evidence}`, '');
-      if (rc.suggestedAction) lines.push(`**Sljedeći korak:** ${rc.suggestedAction}`, '');
-      lines.push('<details><summary>Testovi</summary>', '');
-      rc.tests.forEach(t => lines.push(`- \`${t.location}\` — ${t.name}${t.failedStep ? `  \n  ↳ pao na: _${t.failedStep}_` : ''}`));
+      if (rc.evidence) lines.push(`**Evidence:** ${rc.evidence}`, '');
+      if (rc.suggestedAction) lines.push(`**Next step:** ${rc.suggestedAction}`, '');
+      lines.push('<details><summary>Tests</summary>', '');
+      rc.tests.forEach(t => lines.push(`- \`${t.location}\` — ${t.name}${t.failedStep ? `  \n  ↳ failed at: _${t.failedStep}_` : ''}`));
       lines.push('', '</details>', '');
     });
   return lines.join('\n');
@@ -283,16 +288,16 @@ function toMarkdown(triage, groups, failures, usedAI) {
     fs.mkdirSync(OUT_DIR, { recursive: true });
 
     if (!failures.length) {
-      const md = '## 🤖 AI Failure Triage\n\n✅ Nema padova – nema šta analizirati.\n';
+      const md = '## 🤖 AI Failure Triage\n\n✅ No failures — nothing to analyze.\n';
       fs.writeFileSync(path.join(OUT_DIR, 'triage.md'), md);
       fs.writeFileSync(path.join(OUT_DIR, 'triage.json'), JSON.stringify({ failures: 0, rootCauses: [] }, null, 2));
       if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
-      console.log('Nema padova.');
+      console.log('No failures.');
       return;
     }
 
     const groups = preGroup(failures);
-    console.log(`Pronađeno ${failures.length} padova u ${groups.length} lokalnih grupa.`);
+    console.log(`Found ${failures.length} failure(s) in ${groups.length} local group(s).`);
 
     let triage;
     let usedAI = false;
@@ -300,15 +305,15 @@ function toMarkdown(triage, groups, failures, usedAI) {
       try {
         triage = await askGemini(groups);
         usedAI = true;
-        // sigurnosna mreža: grupe koje AI nije spomenuo ne smiju nestati
+        // safety net: groups omitted by AI must not disappear
         const covered = new Set(triage.rootCauses.flatMap(rc => rc.groupIds || []));
         const missed = groups.filter(g => !covered.has(g.groupId));
         if (missed.length) triage.rootCauses.push(...heuristicTriage(missed).rootCauses);
       } catch (e) {
-        console.log(`⚠️ AI analiza nije uspjela (${e.message}). Koristim heuristiku.`);
+        console.log(`⚠️ AI analysis failed (${e.message}). Falling back to heuristics.`);
       }
     } else {
-      console.log('GEMINI_API_KEY nije postavljen – koristim heuristiku.');
+      console.log('GEMINI_API_KEY is not set — using heuristics.');
     }
     if (!triage) triage = heuristicTriage(groups);
 
@@ -321,7 +326,7 @@ function toMarkdown(triage, groups, failures, usedAI) {
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
     console.log(md);
   } catch (e) {
-    console.log(`⚠️ AI triage greška: ${e.stack || e.message}`);
+    console.log(`⚠️ AI triage error: ${e.stack || e.message}`);
   }
   process.exit(0);
 })();

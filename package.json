@@ -29,7 +29,6 @@
     "allure-playwright": "^3.16.0",
     "dotenv": "^17.4.2",
     "eslint": "^9.39.5",
-    "netlify-cli": "^23.15.1",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"
   },
