@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import fs from 'fs';
 import { Page, Locator, expect, test } from '@playwright/test';
 import { BasePage } from '../BasePage';
@@ -52,7 +53,7 @@ export class ActivityPage extends BasePage {
     this.participantInfoText = page.getByText(/Enter the identification document, name or surnames of the participant|Introduce el documento de identidad/i).first();
   }
 
-  async navigateToActivity(companyId: number = 1112) {
+  async navigateToActivity(companyId: number = envConfig.defaults.companyId) {
     await test.step('Navigate to Activity page from the left menu', async () => {
       await this.dismissToastOrModal();
       if (await this.activityMenuLink.isVisible({ timeout: 5000 }).catch(() => false)) {
@@ -311,7 +312,7 @@ export class ActivityPage extends BasePage {
   /**
    * Navigates directly to the Dashboard Councils view (XR-2686 / XR-2408 / XR-2407 / XR-2406 / XR-2405 / XR-2404).
    */
-  async navigateToDashboardCouncils(companyId: number = 1112) {
+  async navigateToDashboardCouncils(companyId: number = envConfig.defaults.companyId) {
     await test.step(`Navigate to Dashboard Councils page for company #${companyId}`, async () => {
       await this.dismissToastOrModal();
       await this.page.goto(resolveCompanyUrl(companyId, 'activity/dashboardCouncils'), { waitUntil: 'domcontentloaded' });
@@ -735,7 +736,7 @@ export class ActivityPage extends BasePage {
       if (await menuLink.isVisible({ timeout: 3000 }).catch(() => false)) {
         await menuLink.click();
       } else {
-        await this.page.goto(resolveCompanyUrl(1112, 'activity/dashboardCouncils'), { waitUntil: 'domcontentloaded' });
+        await this.page.goto(resolveCompanyUrl(envConfig.defaults.companyId, 'activity/dashboardCouncils'), { waitUntil: 'domcontentloaded' });
       }
       await this.page.waitForURL(/.*\/activity\/dashboardCouncils/i, { timeout: 15000 });
       await expect(this.page).toHaveURL(/.*\/activity\/dashboardCouncils/i);
@@ -1003,7 +1004,7 @@ export class ActivityPage extends BasePage {
   /**
    * Navigates to Activity -> Processes tab, clicks EXPORT, and verifies CSV download (OVAC-5396).
    */
-  async exportProcessesCsvFromActivity(companyId: number = 1112): Promise<string> {
+  async exportProcessesCsvFromActivity(companyId: number = envConfig.defaults.companyId): Promise<string> {
     return await test.step('Export Processes file from Activity page', async () => {
       await this.page.goto(resolveCompanyUrl(companyId, 'activity/dashboardManagements'), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -1019,7 +1020,7 @@ export class ActivityPage extends BasePage {
   /**
    * Navigates to Activity page, opens EXPORT menu, clicks "Biometric identification", and verifies CSV download (OVAC-5334).
    */
-  async exportBiometricIdentificationCsvFromActivity(companyId: number = 1112): Promise<string> {
+  async exportBiometricIdentificationCsvFromActivity(companyId: number = envConfig.defaults.companyId): Promise<string> {
     return await test.step('Export Biometric identification CSV from Activity page', async () => {
       await this.page.goto(resolveCompanyUrl(companyId, 'activity'), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();

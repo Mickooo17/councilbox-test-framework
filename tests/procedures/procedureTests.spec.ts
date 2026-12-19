@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import { test, expect } from '../fixtures';
 import { DataGenerator } from '../../utils/DataGenerator';
 
@@ -74,7 +75,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         const createdProcedure = await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
         console.log(`[API Test] Successfully created Procedure ID: ${createdProcedure.id}, Title: "${procedureData.name}"`);
 
@@ -155,7 +156,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         const createdProcedure = await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
         console.log(`[API Test] Successfully created Procedure ID: ${createdProcedure.id}, Title: "${procedureData.name}"`);
 
@@ -186,7 +187,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         const createdProcedure = await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
         console.log(`[API Test] Successfully created Procedure ID: ${createdProcedure.id}, Title: "${procedureData.name}"`);
 
@@ -215,7 +216,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         const createdProcedure = await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
         console.log(`[API Test] Successfully created Procedure ID: ${createdProcedure.id}, Title: "${procedureData.name}"`);
 
@@ -360,7 +361,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         const created = await proceduresPage.createProcedureViaApi(request, {
             title: procData.name,
             description: procData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
 
         // 4. Navigate to procedures and locate row
@@ -390,7 +391,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         await proceduresPage.createProcedureViaApi(request, {
             title: procData.name,
             description: procData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
 
         // 4. Navigate to procedures and search
@@ -417,7 +418,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         await proceduresPage.createProcedureViaApi(request, {
             title: procData.name,
             description: procData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
 
         // 4. Navigate to procedures and delete via UI
@@ -736,7 +737,7 @@ test.describe('Procedures - Configuration & Documentation Tab Tests', () => {
         await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
 
         // 2. Navigate to procedures list
@@ -881,10 +882,10 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         const created = await proceduresPage.createProcedureViaApi(request, {
             title: procedureData.name,
             description: procedureData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
         createdProcedureId = created.id;
-        await proceduresPage.navigateToProcedureConsents(createdProcedureId, 1112);
+        await proceduresPage.navigateToProcedureConsents(createdProcedureId, envConfig.defaults.companyId);
     });
 
     test.afterEach(async ({ proceduresPage, request }) => {
@@ -1024,7 +1025,7 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         const created = await proceduresPage.createProcedureViaApi(request, {
             title: sourceData.name,
             description: sourceData.description,
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
         });
 
         let duplicatedTitles: string[] = [];
@@ -1039,6 +1040,6 @@ test.describe('Procedures - Consents & Validation Tests', () => {
     });
 
     test('Verify document types are displayed as selection buttons with their corresponding tooltips @OVAC-5103 @regression', async ({ proceduresPage }) => {
-        await proceduresPage.verifyDocumentationFolderTypesAndTooltips(3955, 1112);
+        await proceduresPage.verifyDocumentationFolderTypesAndTooltips(3955, envConfig.defaults.companyId);
     });
 });

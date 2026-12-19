@@ -1,6 +1,10 @@
 import { Page, Locator, test } from '@playwright/test';
+import { DataTableComponent, ModalComponent, SelectDropdownComponent } from './components';
 
 export class BasePage {
+    readonly modals: ModalComponent;
+    readonly dropdowns: SelectDropdownComponent;
+    readonly table: DataTableComponent;
     readonly closeModalButton: Locator;
     readonly institutionsButton: Locator;
     readonly templatesButton: Locator;
@@ -12,6 +16,9 @@ export class BasePage {
     readonly qaDevMenuItem: Locator;
 
     constructor(public page: Page) {
+        this.modals = new ModalComponent(page);
+        this.dropdowns = new SelectDropdownComponent(page);
+        this.table = new DataTableComponent(page);
         this.closeModalButton = page.locator('.MuiButtonBase-root.MuiIconButton-root.closeIcon');
         this.appointmentsButton = page.locator('a[href*="/company/"][href*="appointments"]').or(page.locator('a[href*="/company/"]')).or(page.getByRole('button', { name: /Appointments|Citas/i })).or(page.locator('.ri-calendar-line, [class*="calendar"]').locator('..')).first();
         this.institutionsButton = page.locator('a[href*="/entities"], a[href*="/companies"]').or(page.getByRole('button', { name: /Entities|Institutions|Entidades|Instituciones/i })).first();
@@ -49,56 +56,11 @@ export class BasePage {
     }
 
     async dismissModal() {
-        await test.step('Dismiss modal dialog', async () => {
-            const modal = this.page.locator('#alert-confirm, .MuiDialog-root, #modal');
-            if (await modal.first().isVisible({ timeout: 2000 }).catch(() => false)) {
-                const actionBtn = modal.first().locator('button').first();
-                if (await actionBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-                    await actionBtn.click();
-                } else {
-                    await this.page.keyboard.press('Escape');
-                }
-                await modal.first().waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
-            }
-        });
+        await this.modals.dismissModal();
     }
 
     async dismissToastOrModal() {
-        await test.step('Dismiss toast or modal banner if present', async () => {
-            const closeBtn = this.page.locator(`
-                .slide-in button,
-                .slide-in [class*="close"],
-                .slide-in [aria-label*="close" i],
-                .MuiButtonBase-root.MuiIconButton-root.closeIcon,
-                button.closeIcon,
-                [class*="toast"] button,
-                [class*="snackbar"] button,
-                button[aria-label="close" i],
-                button[aria-label="Close" i]
-            `).first();
-
-            if (await closeBtn.isVisible({ timeout: 500 }).catch(() => false)) {
-                await closeBtn.click({ timeout: 1000, force: true }).catch(() => {});
-            }
-
-            const versionModal = this.page.locator('.MuiDialog-root, [role="dialog"], .cbx-Modal-container').filter({ hasText: /New version|Nueva versión/i }).first();
-            if (await versionModal.isVisible({ timeout: 500 }).catch(() => false)) {
-                const closeBtn = versionModal.locator('button').first();
-                if (await closeBtn.isVisible().catch(() => false)) {
-                    await closeBtn.click().catch(() => {});
-                } else {
-                    await this.page.keyboard.press('Escape');
-                }
-            }
-
-            await this.page.evaluate(() => {
-                document.querySelectorAll('.slide-in, .cbx-dropdown-backdrop, .cbx-dropdown-presentation, [class*="Toastify__toast"], #modal.cbx-Modal-container, .cbx-Modal-backdrop, .MuiDialog-root, .MuiBackdrop-root').forEach(el => {
-                    if (el.textContent?.includes('New version') || el.classList.contains('MuiBackdrop-root') || el.classList.contains('cbx-Modal-backdrop')) {
-                        (el as HTMLElement).remove();
-                    }
-                });
-            }).catch(() => {});
-        });
+        await this.modals.dismissToastOrOverlay();
     }
 
     async selectQADevCompany() {
@@ -110,7 +72,8 @@ export class BasePage {
             }
             await this.qaDevMenuItem.waitFor({ state: 'visible', timeout: 10000 });
             await this.qaDevMenuItem.click();
-            await this.page.waitForTimeout(1000);
+            await this.qaDevMenuItem.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+            await this.page.waitForLoadState('domcontentloaded');
             await this.dismissToastOrModal();
         });
     }
@@ -120,8 +83,7 @@ export class BasePage {
             await this.institutionsButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.institutionsButton.click();
             await this.page.waitForURL(/\/(companies|entities)/i, { timeout: 10000 }).catch(() => {});
-            await this.page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-            await this.page.waitForTimeout(500);
+            await this.table.waitForReady(10000);
         });
     }
 
@@ -136,7 +98,7 @@ export class BasePage {
         await test.step('Navigate to Procedures page', async () => {
             await this.proceduresButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.proceduresButton.click();
-            await this.page.waitForTimeout(1000);
+            await this.page.waitForURL(/\/procedures/i, { timeout: 10000 }).catch(() => {});
         });
     }
 
@@ -151,7 +113,7 @@ export class BasePage {
         await test.step('Navigate to Users page', async () => {
             await this.usersButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.usersButton.click();
-            await this.page.waitForTimeout(1000);
+            await this.page.waitForURL(/\/users/i, { timeout: 10000 }).catch(() => {});
         });
     }
 
@@ -159,7 +121,7 @@ export class BasePage {
         await test.step('Navigate to Appointments page', async () => {
             await this.appointmentsButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.appointmentsButton.click();
-            await this.page.waitForTimeout(1000);
+            await this.page.waitForURL(/\/company\/\d+/i, { timeout: 10000 }).catch(() => {});
         });
     }
 }

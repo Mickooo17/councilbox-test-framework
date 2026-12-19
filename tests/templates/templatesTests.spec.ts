@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import * as f from '../fixtures';
 import { DataGenerator } from '../../utils/DataGenerator';
 import { TemplateData } from '../../pages/templates/TemplatesPage';
@@ -108,7 +109,6 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         await f.expect(searchInput).toBeVisible({ timeout: 15000 });
         await searchInput.fill('Template');
         await searchInput.press('Enter');
-        await page.waitForTimeout(1000);
         const tableOrEmpty = page.locator('table').or(page.locator('text=/No templates|No se encontraron|No results/i')).first();
         await f.expect(tableOrEmpty).toBeVisible({ timeout: 10000 });
     });
@@ -169,7 +169,6 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
 
         // 3. Click on Tags tab from Templates view
         await tagsPage.navigateToTagsTab();
-        await page.waitForTimeout(500);
 
         // Verify Tags view is displayed and URL ends with /tags
         await f.expect(page).toHaveURL(/.*\/tags/i);
@@ -187,7 +186,6 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         const templatesTab = page.locator('button, [role="tab"]').filter({ hasText: /^Templates$|^Plantillas$|^Drafts$/i }).first();
         await templatesTab.waitFor({ state: 'visible', timeout: 10000 });
         await templatesTab.click();
-        await page.waitForTimeout(500);
 
         // Verify Templates view is displayed and URL ends with /drafts
         await f.expect(page).toHaveURL(/.*\/drafts/i);
@@ -295,11 +293,11 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
     }) => {
         // 1-3. Start creating / compose notification with text area on appointment
         const created = await AppointmentApiHelper.createAppointment(request, {
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
             procedureId: 3955,
             procedureTitle: 'Prueba iñaki',
         });
-        await appointmentsPage.navigateToAppointmentsPage(1112);
+        await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
         await appointmentsPage.searchAppointment(created.id);
 
         // 4. In notification text area, click Upload template button
@@ -319,11 +317,11 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
     }) => {
         // 1-3. Create appointment and navigate
         const created = await AppointmentApiHelper.createAppointment(request, {
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
             procedureId: 3955,
             procedureTitle: 'Prueba iñaki',
         });
-        await appointmentsPage.navigateToAppointmentsPage(1112);
+        await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
         await appointmentsPage.searchAppointment(created.id);
 
         // 4. Open upload template UI from text area
@@ -339,7 +337,6 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
 
         // 5. Click on Category drop-down button and validate options are visible
         await catDropdown.click();
-        await page.waitForTimeout(500);
 
         const options = page.locator('.MuiPopover-root:visible [role="option"], .MuiMenu-root:visible li, [role="listbox"]:visible [role="option"]');
         await f.expect(options.first()).toBeVisible({ timeout: 5000 });
@@ -354,11 +351,11 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
     }) => {
         // 1-3. Create appointment and navigate
         const created = await AppointmentApiHelper.createAppointment(request, {
-            companyId: 1112,
+            companyId: envConfig.defaults.companyId,
             procedureId: 3955,
             procedureTitle: 'Prueba iñaki',
         });
-        await appointmentsPage.navigateToAppointmentsPage(1112);
+        await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
         await appointmentsPage.searchAppointment(created.id);
 
         // 4. Open upload template UI from text area
@@ -373,7 +370,6 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
 
         // 6. Enter a query in search engine
         await searchInput.fill('Template');
-        await page.waitForTimeout(500);
         await f.expect(searchInput).toHaveValue('Template');
     });
 
@@ -425,13 +421,13 @@ f.test.describe('Templates - Text Area Upload Template Tests', () => {
             await templatesPage.toggleTemplateEnableDisable(inactiveTpl.name);
 
             const created = await AppointmentApiHelper.createAppointment(request, {
-                companyId: 1112,
+                companyId: envConfig.defaults.companyId,
                 procedureId: 3955,
                 procedureTitle: 'Prueba iñaki',
             });
             appointmentId = created.id;
 
-            await appointmentsPage.navigateToAppointmentsPage(1112);
+            await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
             await appointmentsPage.searchAppointment(created.id);
             await appointmentsPage.openUploadTemplateUIFromNotification(created.id);
 
