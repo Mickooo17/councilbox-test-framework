@@ -2,19 +2,19 @@ name: Playwright E2E Tests & Allure Report
 
 on:
   schedule:
-    - cron: '0 6 * * 1-5' # Pokreće se svakog radnog dana u 06:00 UTC
+    - cron: '0 6 * * 1-5' # Runs every weekday at 06:00 UTC
   workflow_dispatch:
     inputs:
       test_file:
-        description: 'Specifični fajl za testiranje (ostavi prazno za sve testove)'
+        description: 'Specific test file to run (leave empty for full suite)'
         required: false
         default: ''
       test_title:
-        description: 'Filter naslova testa (-g flag)'
+        description: 'Test title filter (-g flag)'
         required: false
         default: ''
       send_email:
-        description: 'Pošalji email notifikaciju po završetku'
+        description: 'Send email notification when finished'
         type: boolean
         default: true
 
@@ -25,8 +25,12 @@ permissions:
 
 jobs:
   test:
-    name: Run Playwright Tests & Deploy Allure
+    name: Run Tests (Shard ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Checkout repository
@@ -46,7 +50,7 @@ jobs:
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright Tests
+      - name: Run Playwright Tests (Shard ${{ matrix.shard }}/3)
         id: tests
         env:
           CI: 'true'
@@ -56,19 +60,62 @@ jobs:
           # Inputs go through env (not ${{ }} inside the script) so they can't inject shell code
           TEST_FILE: ${{ github.event.inputs.test_file }}
           TEST_TITLE: ${{ github.event.inputs.test_title }}
+          SHARD: ${{ matrix.shard }}
+          SHARD_TOTAL: '3'
         run: |
-          ARGS=(--project=Chromium --reporter=line,allure-playwright)
+          if [ -n "$TEST_FILE" ] || [ -n "$TEST_TITLE" ]; then
+            if [ "$SHARD" != "1" ]; then
+              echo "Skipping shard $SHARD because a targeted test filter was provided."
+              exit 0
+            fi
+            ARGS=(--project=Chromium --reporter=line,allure-playwright)
+          else
+            ARGS=(--project=Chromium --reporter=line,allure-playwright --shard="${SHARD}/${SHARD_TOTAL}")
+          fi
           if [ -n "$TEST_FILE" ]; then
             ARGS=("$TEST_FILE" "${ARGS[@]}")
           fi
           if [ -n "$TEST_TITLE" ]; then
             ARGS+=(-g "$TEST_TITLE")
           fi
-          # Don't stop here on failures: the report/notification steps must still run.
-          # The exit code is checked by the last step, so a failed run turns the job red.
-          set +e
           npx playwright test "${ARGS[@]}"
-          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Allure Results (Shard ${{ matrix.shard }})
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-results-shard-${{ matrix.shard }}
+          path: allure-results/
+          retention-days: 3
+          if-no-files-found: ignore
+
+  report:
+    name: Merge Reports, AI Triage & Notify
+    needs: test
+    if: always() && needs.test.result != 'cancelled'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download & Merge Allure Results from All Shards
+        uses: actions/download-artifact@v7
+        with:
+          pattern: allure-results-shard-*
+          path: allure-results
+          merge-multiple: true
 
       - name: Extract Allure Summary
         if: always()
@@ -163,8 +210,8 @@ jobs:
           REPORT_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/builds/${{ github.run_number }}/"
           GITHUB_RUN_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-      - name: Fail job if Playwright tests failed
-        if: always() && steps.tests.outputs.exit_code != '0'
+      - name: Fail job if any test shard failed
+        if: always() && needs.test.result == 'failure'
         run: |
-          echo "Playwright tests failed (exit code '${{ steps.tests.outputs.exit_code }}'). See the Allure report above."
+          echo "One or more Playwright test shards failed. See the merged Allure report above."
           exit 1
