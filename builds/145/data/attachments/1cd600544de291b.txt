@@ -1,1 +1,0 @@
-[API Test] Successfully created Procedure ID: 6411, Title: "Automation Procedure 051282"
