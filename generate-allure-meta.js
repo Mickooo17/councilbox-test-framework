@@ -19,23 +19,20 @@ try {
 }
 
 const isGitHubActions = process.env.GITHUB_ACTIONS === 'true';
-const isJenkins = Boolean(process.env.JENKINS_URL);
 const buildNumber = process.env.BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || 'local';
 const branch = process.env.GIT_BRANCH || process.env.GITHUB_REF_NAME || 'main';
 const baseUrl = process.env.BASE_URL || configuredBaseUrl || 'N/A';
 const browser = process.env.PLAYWRIGHT_PROJECT || process.env.BROWSER || 'Chromium';
 const ciRunUrl = isGitHubActions && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
   ? `https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
-  : (process.env.BUILD_URL || '');
+  : '';
 
 // --- Executor ---
-// Detects GitHub Actions, Jenkins, or local execution dynamically
+// Detects GitHub Actions or local execution dynamically
 const executor = {
-  name: isGitHubActions ? 'GitHub Actions' : (process.env.NODE_NAME || (isJenkins ? 'Jenkins' : 'Local')),
-  type: isGitHubActions ? 'github' : (isJenkins ? 'jenkins' : 'local'),
-  url: isGitHubActions
-    ? (process.env.GITHUB_SERVER_URL || 'https://github.com')
-    : (process.env.JENKINS_URL || ''),
+  name: isGitHubActions ? 'GitHub Actions' : 'Local',
+  type: isGitHubActions ? 'github' : 'local',
+  url: isGitHubActions ? (process.env.GITHUB_SERVER_URL || 'https://github.com') : '',
   buildOrder: buildNumber === 'local' ? '' : buildNumber,
   buildName: `Build #${buildNumber}`,
   buildUrl: ciRunUrl,

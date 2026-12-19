@@ -1,6 +1,7 @@
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
+import envConfig from '../global-env';
 import { resolveLoginUrl, resolveOriginUrl } from './UrlHelper';
 
 export interface AuthTokens {
@@ -13,6 +14,7 @@ interface CachedTokens extends AuthTokens {
 }
 
 const CACHE_FILE = path.join(process.cwd(), 'playwright/.auth/tokens_cache.json');
+const TOKENS_FILE = path.join(process.cwd(), 'playwright/.auth/tokens.json');
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour TTL
 
 export class ApiAuthHelper {
@@ -130,6 +132,40 @@ export class ApiAuthHelper {
     return {
       token: data.token,
       refreshToken: data.refreshToken,
+    };
+  }
+
+  static async getAuthHeaders(
+    requestContext: APIRequestContext,
+    options: { preferSessionFile?: boolean; user?: { username: string; password: string } } = {}
+  ): Promise<{ graphqlUrl: string; headers: Record<string, string>; tokens: AuthTokens }> {
+    let tokens: AuthTokens | undefined;
+
+    if (options.preferSessionFile !== false && fs.existsSync(TOKENS_FILE)) {
+      try {
+        const fileData = JSON.parse(fs.readFileSync(TOKENS_FILE, 'utf-8'));
+        if (fileData.token && fileData.refreshToken) {
+          tokens = fileData;
+        }
+      } catch {
+        // fallback to cached/fresh API tokens
+      }
+    }
+
+    if (!tokens) {
+      const user = options.user ?? envConfig.users.adminProfessional;
+      tokens = await this.getTokensForUser(requestContext, user.username, user.password);
+    }
+
+    return {
+      graphqlUrl: this.getGraphqlUrl(),
+      tokens,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${tokens.token}`,
+        'x-jwt-token': tokens.token,
+        'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
+      },
     };
   }
 

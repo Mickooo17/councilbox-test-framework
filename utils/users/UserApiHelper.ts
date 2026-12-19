@@ -1,8 +1,6 @@
 import { APIRequestContext } from '@playwright/test';
-import fs from 'fs';
-import path from 'path';
-import { ApiAuthHelper, AuthTokens } from '../ApiAuthHelper';
-import { adminProfessionalUser } from '../../tests/fixtures';
+import envConfig from '../../global-env';
+import { ApiAuthHelper } from '../ApiAuthHelper';
 import { DataGenerator } from '../DataGenerator';
 import { UserDataStore } from './UserDataStore';
 
@@ -46,44 +44,7 @@ export interface CreatedUserData {
   corporationId: number;
 }
 
-const TOKENS_FILE = path.join(process.cwd(), 'playwright/.auth/tokens.json');
-
 export class UserApiHelper {
-  private static async getAuthHeaders(requestContext: APIRequestContext): Promise<{ graphqlUrl: string; headers: Record<string, string> }> {
-    let tokens: AuthTokens | undefined;
-
-    if (fs.existsSync(TOKENS_FILE)) {
-      try {
-        const fileData = JSON.parse(fs.readFileSync(TOKENS_FILE, 'utf-8'));
-        if (fileData.token && fileData.refreshToken) {
-          tokens = fileData;
-        }
-      } catch {
-        // fallback
-      }
-    }
-
-    if (!tokens) {
-      tokens = await ApiAuthHelper.getTokensForUser(
-        requestContext,
-        adminProfessionalUser.username,
-        adminProfessionalUser.password
-      );
-    }
-
-    const graphqlUrl = ApiAuthHelper.getGraphqlUrl();
-
-    return {
-      graphqlUrl,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${tokens.token}`,
-        'x-jwt-token': tokens.token,
-        'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
-      },
-    };
-  }
-
   /**
    * Creates a user via GraphQL API (CreateUserWithoutPassword) and returns user metadata.
    */
@@ -92,7 +53,7 @@ export class UserApiHelper {
     options: CreateUserApiOptions = {}
   ): Promise<CreatedUserData> {
     const randomData = DataGenerator.randomUserData();
-    const corporationId = options.corporationId ?? 1112;
+    const corporationId = options.corporationId ?? envConfig.defaults.companyId;
     const name = options.name ?? randomData.name;
     const surname = options.surname ?? randomData.surname;
     const email = options.email ?? randomData.email;
@@ -108,7 +69,7 @@ export class UserApiHelper {
       ...(options.options?.immediateAppointments ? { immediate_appointments: true } : {}),
     };
 
-    const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+    const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
     const mutationQuery = `
       mutation CreateUserWithoutPassword(
@@ -210,7 +171,7 @@ export class UserApiHelper {
       return false;
     }
 
-    const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+    const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
     const response = await requestContext.post(graphqlUrl, {
       headers,
@@ -266,9 +227,9 @@ export class UserApiHelper {
   static async deleteUserByEmail(
     requestContext: APIRequestContext,
     email: string,
-    corporationId: number = 1112
+    corporationId: number = envConfig.defaults.companyId
   ): Promise<boolean> {
-    const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+    const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
     const response = await requestContext.post(graphqlUrl, {
       headers,

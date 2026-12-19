@@ -194,7 +194,7 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         await f.expect(templatesPage.searchInput).toBeVisible({ timeout: 10000 });
     });
 
-    f.test('The user is not able to add a new template without populating the \'Title\' field - Templates @OVAC-4875 @regression', async ({ templatesPage, page }) => {
+    f.test('The user is not able to add a new template without populating the \'Title\' field - Templates @OVAC-4875 @regression', async ({ templatesPage }) => {
         // 1-3. Navigate to Templates
         await templatesPage.navigateToTemplates();
         await templatesPage.dismissModal();
@@ -209,7 +209,7 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         await templatesPage.verifyTitleRequiredError();
     });
 
-    f.test('The user is able to switch between the pages - Templates @OVAC-4876 @regression', async ({ templatesPage, page }) => {
+    f.test('The user is able to switch between the pages - Templates @OVAC-4876 @regression', async ({ templatesPage }) => {
         // 1-3. Navigate to Templates
         await templatesPage.navigateToTemplates();
         await templatesPage.dismissModal();
@@ -237,7 +237,7 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         await f.expect(tableOrEmpty).toBeVisible({ timeout: 10000 });
     });
 
-    f.test('The user is able to edit already existing template - Templates @OVAC-4871 @regression', async ({ templatesPage, page }) => {
+    f.test('The user is able to edit already existing template - Templates @OVAC-4871 @regression', async ({ templatesPage }) => {
         // 1-3. Navigate to Templates
         await templatesPage.navigateToTemplates();
         await templatesPage.dismissModal();

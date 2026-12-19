@@ -255,7 +255,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
         expect(currentLang).toContain('English');
     });
 
-    f.test('The user is able to change the Organization logo - Company settings section @XR-1632 @OVAC-5769 @regression', async ({ institutionsPage, page }) => {
+    f.test('The user is able to change the Organization logo - Company settings section @XR-1632 @OVAC-5769 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Appearance
         await institutionsPage.navigateToCustomizationAppearance(1112);
 

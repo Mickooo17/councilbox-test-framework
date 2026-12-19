@@ -1,6 +1,6 @@
 import { APIRequestContext } from '@playwright/test';
+import envConfig from '../../global-env';
 import { ApiAuthHelper } from '../ApiAuthHelper';
-import { adminProfessionalUser } from '../../tests/fixtures';
 import {
   AppointmentDataStore,
   CreatedAppointmentData,
@@ -27,13 +27,14 @@ export class AppointmentApiHelper {
     requestContext: APIRequestContext,
     options: CreateAppointmentApiOptions = {}
   ): Promise<CreatedAppointmentData> {
-    const companyId = options.companyId ?? 1112;
-    let procedureId = options.procedureId ?? 3955;
-    let procedureTitle = options.procedureTitle ?? 'Prueba iñaki';
+    const defaults = envConfig.defaults;
+    const companyId = options.companyId ?? defaults.companyId;
+    let procedureId = options.procedureId ?? defaults.procedureId;
+    let procedureTitle = options.procedureTitle ?? defaults.procedureTitle;
     if (procedureId === 3524) {
-      procedureId = 3955;
+      procedureId = defaults.procedureId;
       if (procedureTitle === 'ALL in ONE') {
-        procedureTitle = 'Prueba iñaki';
+        procedureTitle = defaults.procedureTitle;
       }
     }
 
@@ -46,25 +47,14 @@ export class AppointmentApiHelper {
     const endDate = new Date(startDate.getTime() + durationMs);
 
     const participant: ParticipantDetails = {
-      dni: options.participant?.dni ?? 'ammarpass',
-      idCardType: options.participant?.idCardType ?? 'passport',
-      name: options.participant?.name ?? 'Ammar',
-      surname: options.participant?.surname ?? 'Micijevic',
-      phone: options.participant?.phone ?? '+38761123456',
-      email: options.participant?.email ?? 'ammar.micijevic@councilbox.com',
-      zipcode: options.participant?.zipcode ?? '71000',
-      country: options.participant?.country ?? 'Spain',
-      prefix: options.participant?.prefix ?? '+387',
+      ...defaults.participant,
+      ...options.participant,
     };
 
-    // Authenticate and fetch valid token
-    const tokens = await ApiAuthHelper.getTokensForUser(
-      requestContext,
-      adminProfessionalUser.username,
-      adminProfessionalUser.password
-    );
-
-    const graphqlUrl = ApiAuthHelper.getGraphqlUrl();
+    // Authenticate and build GraphQL headers
+    const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext, {
+      preferSessionFile: false,
+    });
 
     const mutationQuery = `
       mutation CreateAppointment(
@@ -89,12 +79,7 @@ export class AppointmentApiHelper {
     `;
 
     const response = await requestContext.post(graphqlUrl, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${tokens.token}`,
-        'x-jwt-token': tokens.token,
-        'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
-      },
+      headers,
       data: {
         operationName: 'CreateAppointment',
         query: mutationQuery,
@@ -171,13 +156,9 @@ export class AppointmentApiHelper {
     const reason = options.reason ?? 'unavailable';
     const message = options.message ?? 'Canceled for automated test verification';
 
-    const tokens = await ApiAuthHelper.getTokensForUser(
-      requestContext,
-      adminProfessionalUser.username,
-      adminProfessionalUser.password
-    );
-
-    const graphqlUrl = ApiAuthHelper.getGraphqlUrl();
+    const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext, {
+      preferSessionFile: false,
+    });
 
     const mutationQuery = `
       mutation CancelAppointment($councilId: Int!, $message: String!, $reason: String) {
@@ -189,12 +170,7 @@ export class AppointmentApiHelper {
     `;
 
     const response = await requestContext.post(graphqlUrl, {
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${tokens.token}`,
-        'x-jwt-token': tokens.token,
-        'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
-      },
+      headers,
       data: {
         operationName: 'CancelAppointment',
         query: mutationQuery,
