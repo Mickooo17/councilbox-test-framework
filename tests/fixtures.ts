@@ -1,4 +1,4 @@
-import { test as base, expect, Page } from '@playwright/test';
+import { test as base, expect, Page, Response } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 import envConfig from '../global-env';
@@ -27,6 +27,19 @@ export const testUser = adminUser;
 
 const loginUrl = resolveLoginUrl();
 const tokensFile = path.join(process.cwd(), 'playwright/.auth/tokens.json');
+const MAX_DIAGNOSTICS = 50;
+
+const sanitizeUrl = (rawUrl: string): string => {
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return rawUrl.split('?')[0] ?? rawUrl;
+  }
+};
+
+const clipText = (text: string, max = 300): string =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
 
 // Custom fixture always injects or clears auth tokens/cookies appropriately and opens page
 export const test = base.extend<{
@@ -89,6 +102,61 @@ export const test = base.extend<{
     await use(new LegalTextsPage(page));
   },
   page: async ({ page }, use, testInfo) => {
+    const diagnostics: string[] = [];
+    const pendingReads: Promise<void>[] = [];
+    const record = (entry: string) => {
+      if (diagnostics.length < MAX_DIAGNOSTICS) {
+        diagnostics.push(entry);
+      }
+    };
+
+    const onPageError = (err: Error) => {
+      record(`[PAGE ERROR] ${clipText(err.message || String(err))}`);
+    };
+    const onConsole = (msg: { type: () => string; text: () => string }) => {
+      if (msg.type() === 'error') {
+        record(`[CONSOLE ERROR] ${clipText(msg.text())}`);
+      }
+    };
+    const onResponse = (res: Response) => {
+      const status = res.status();
+      const url = res.url();
+      const safeUrl = sanitizeUrl(url);
+      if (status >= 400) {
+        record(`[HTTP ${status}] ${res.request().method()} ${safeUrl}`);
+        return;
+      }
+      if (!url.includes('/graphql')) return;
+      const contentType = res.headers()['content-type'] || '';
+      if (!contentType.includes('json')) return;
+
+      const task = (async () => {
+        try {
+          const body = await res.json();
+          if (Array.isArray(body?.errors) && body.errors.length > 0) {
+            let operation = 'unknown';
+            try {
+              const postData = res.request().postDataJSON();
+              if (postData?.operationName) operation = String(postData.operationName);
+            } catch {
+              // ignore non-JSON or missing request body
+            }
+            const messages = body.errors
+              .map((e: { message?: string }) => e?.message || 'Unknown GraphQL error')
+              .join(' | ');
+            record(`[GRAPHQL] operation=${operation} status=${status} error="${clipText(messages)}"`);
+          }
+        } catch {
+          // ignore aborted or unreadable responses (e.g. during navigation/teardown)
+        }
+      })();
+      pendingReads.push(task);
+    };
+
+    page.on('pageerror', onPageError);
+    page.on('console', onConsole);
+    page.on('response', onResponse);
+
     const fileName = (testInfo.file || '').replace(/\\/g, '/');
     const isUnauthenticatedTest = fileName.includes('auth.setup.ts') || fileName.includes('loginTests.spec.ts') || fileName.includes('sendMessageToSupport.spec.ts') || fileName.includes('appointmentLogin');
 
@@ -129,6 +197,18 @@ export const test = base.extend<{
     }
 
     await use(page);
+
+    page.off('pageerror', onPageError);
+    page.off('console', onConsole);
+    page.off('response', onResponse);
+    await Promise.allSettled(pendingReads);
+
+    if (testInfo.status !== testInfo.expectedStatus && diagnostics.length > 0) {
+      await testInfo.attach('console-and-network-errors.txt', {
+        body: Buffer.from(diagnostics.join('\n'), 'utf-8'),
+        contentType: 'text/plain',
+      }).catch(() => {});
+    }
   },
 });
 
