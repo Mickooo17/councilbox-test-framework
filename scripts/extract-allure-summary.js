@@ -113,7 +113,7 @@ if (failed > 0 && fs.existsSync(testResultsDir)) {
   }
 }
 
-// Spremi rezultate u fajlove koje Jenkins može pročitati
+// Write summary metrics to files consumed by GitHub Actions notification steps
 fs.writeFileSync('total-tests.txt', total.toString());
 fs.writeFileSync('passed-tests.txt', passed.toString());
 fs.writeFileSync('failed-tests-count.txt', failed.toString());

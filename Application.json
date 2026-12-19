@@ -1,6 +1,22 @@
 {
   "dev": {
     "baseUrl": "https://qa.ovac.dev.councilbox.com/admin",
+    "defaults": {
+      "companyId": 1112,
+      "procedureId": 3955,
+      "procedureTitle": "Prueba iñaki",
+      "participant": {
+        "dni": "ammarpass",
+        "idCardType": "passport",
+        "name": "Ammar",
+        "surname": "Micijevic",
+        "phone": "+38761123456",
+        "email": "ammar.micijevic@councilbox.com",
+        "zipcode": "71000",
+        "country": "Spain",
+        "prefix": "+387"
+      }
+    },
     "users": {
       "admin": {
         "username": "admin_dev"
@@ -15,6 +31,22 @@
   },
   "staging": {
     "baseUrl": "https://qa.ovac.pre.councilbox.com/admin",
+    "defaults": {
+      "companyId": 1112,
+      "procedureId": 3955,
+      "procedureTitle": "Prueba iñaki",
+      "participant": {
+        "dni": "ammarpass",
+        "idCardType": "passport",
+        "name": "Ammar",
+        "surname": "Micijevic",
+        "phone": "+38761123456",
+        "email": "ammar.micijevic@councilbox.com",
+        "zipcode": "71000",
+        "country": "Spain",
+        "prefix": "+387"
+      }
+    },
     "users": {
       "admin": {
         "username": "admin_staging"
@@ -29,6 +61,22 @@
   },
   "prod": {
     "baseUrl": "https://qa.ovac.councilbox.com/admin",
+    "defaults": {
+      "companyId": 1112,
+      "procedureId": 3955,
+      "procedureTitle": "Prueba iñaki",
+      "participant": {
+        "dni": "ammarpass",
+        "idCardType": "passport",
+        "name": "Ammar",
+        "surname": "Micijevic",
+        "phone": "+38761123456",
+        "email": "ammar.micijevic@councilbox.com",
+        "zipcode": "71000",
+        "country": "Spain",
+        "prefix": "+387"
+      }
+    },
     "users": {
       "admin": {
         "username": "admin_prod"

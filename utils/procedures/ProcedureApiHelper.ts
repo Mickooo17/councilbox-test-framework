@@ -1,8 +1,6 @@
 import { APIRequestContext } from '@playwright/test';
-import fs from 'fs';
-import path from 'path';
-import { ApiAuthHelper, AuthTokens } from '../ApiAuthHelper';
-import { adminProfessionalUser } from '../../tests/fixtures';
+import envConfig from '../../global-env';
+import { ApiAuthHelper } from '../ApiAuthHelper';
 
 export interface CreateProcedureApiOptions {
     companyId?: number;
@@ -19,44 +17,7 @@ export interface CreatedProcedureData {
     companyId: number;
 }
 
-const TOKENS_FILE = path.join(process.cwd(), 'playwright/.auth/tokens.json');
-
 export class ProcedureApiHelper {
-    private static async getAuthHeaders(requestContext: APIRequestContext): Promise<{ graphqlUrl: string; headers: Record<string, string> }> {
-        let tokens: AuthTokens | undefined;
-
-        if (fs.existsSync(TOKENS_FILE)) {
-            try {
-                const fileData = JSON.parse(fs.readFileSync(TOKENS_FILE, 'utf-8'));
-                if (fileData.token && fileData.refreshToken) {
-                    tokens = fileData;
-                }
-            } catch {
-                // fallback to ApiAuthHelper
-            }
-        }
-
-        if (!tokens) {
-            tokens = await ApiAuthHelper.getTokensForUser(
-                requestContext,
-                adminProfessionalUser.username,
-                adminProfessionalUser.password
-            );
-        }
-
-        const graphqlUrl = ApiAuthHelper.getGraphqlUrl();
-
-        return {
-            graphqlUrl,
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${tokens.token}`,
-                'x-jwt-token': tokens.token,
-                'cbx-client-v': ApiAuthHelper.CLIENT_VERSION,
-            },
-        };
-    }
-
     /**
      * Creates a procedure via GraphQL API and returns the created procedure data.
      */
@@ -64,13 +25,13 @@ export class ProcedureApiHelper {
         requestContext: APIRequestContext,
         options: CreateProcedureApiOptions = {}
     ): Promise<CreatedProcedureData> {
-        const companyId = options.companyId ?? 1112;
+        const companyId = options.companyId ?? envConfig.defaults.companyId;
         const title = options.title ?? `Automation Procedure ${Math.floor(100000 + Math.random() * 900000)}`;
         const description = options.description ?? `<p>Automation description for ${title}</p>`;
         const councilType = options.councilType ?? 5; // 5 = Video-appointment
         const signatureType = options.signatureType ?? 1;
 
-        const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+        const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
         const response = await requestContext.post(graphqlUrl, {
             headers,
@@ -130,7 +91,7 @@ export class ProcedureApiHelper {
             return false;
         }
 
-        const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+        const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
         const response = await requestContext.post(graphqlUrl, {
             headers,
@@ -167,10 +128,10 @@ export class ProcedureApiHelper {
     static async deleteProcedureByName(
         requestContext: APIRequestContext,
         title: string,
-        companyId: number = 1112,
+        companyId: number = envConfig.defaults.companyId,
         reasonDeletion: string = 'Automated cleanup'
     ): Promise<boolean> {
-        const { graphqlUrl, headers } = await this.getAuthHeaders(requestContext);
+        const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
 
         const response = await requestContext.post(graphqlUrl, {
             headers,

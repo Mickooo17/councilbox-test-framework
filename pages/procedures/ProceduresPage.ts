@@ -1040,7 +1040,7 @@ export class ProceduresPage extends BasePage {
     /**
      * Verifies only admin-professional and professional roles are listed in Professionals tab of a procedure (OVAC-5814).
      */
-    async verifyProfessionalsTabRoles(procedureName?: string) {
+    async verifyProfessionalsTabRoles(_procedureName?: string) {
         await test.step('Verify only admin-professional and professionals are displayed in Professionals tab', async () => {
             await this.dismissToastOrModal();
             await this.navigateToProcedures();

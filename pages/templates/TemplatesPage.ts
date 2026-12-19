@@ -394,7 +394,6 @@ export class TemplatesPage extends BasePage {
             // The results reflect the new search once the active template is no longer listed
             const resultItems = templateModal.locator('tbody tr, li, [role="listitem"], [role="button"], button, p, span');
             await expect(resultItems.filter({ hasText: activeTemplateName })).toHaveCount(0, { timeout: 10000 });
-            const resultList = templateModal.locator('table tbody, ul, [role="list"], div').filter({ hasText: inactiveTemplateName }).filter({ hasNot: searchInput });
             // Check explicit clickable result rows/items excluding input itself
             const matchingResultItem = templateModal.locator('tbody tr, li, [role="listitem"], [role="button"], button, p, span')
                 .filter({ hasText: inactiveTemplateName });
