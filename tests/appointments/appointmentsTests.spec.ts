@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import { test, expect } from '../fixtures';
 import { AppointmentApiHelper } from '../../utils/appointments/AppointmentApiHelper';
 import { DataGenerator } from '../../utils/DataGenerator';
@@ -28,7 +29,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     let createdAppointment: any;
     await test.step('Create appointment via API', async () => {
       createdAppointment = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: 3955,
         procedureTitle: 'Prueba iñaki',
         participant: {
@@ -62,7 +63,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
 
     // 3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Filter appointments by Canceled status to ensure row is visible
     await appointmentsPage.filterByStatus('Canceled');
@@ -113,7 +114,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     let createdAppointment: any;
     await test.step('Create appointment via API', async () => {
       createdAppointment = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: 3955,
         procedureTitle: procedureTitle,
         dateStart: appointmentDate,
@@ -128,7 +129,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
 
     // 2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Switch to Calendar View
     await appointmentsPage.switchToCalendarView();
@@ -159,7 +160,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     let createdAppointment: any;
     await test.step('Create appointment via API', async () => {
       createdAppointment = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: 3955,
         procedureTitle: 'Prueba iñaki',
         participant: {
@@ -181,7 +182,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     const appointmentId = createdAppointment.id;
 
     // 2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Search for appointment by ID
     await appointmentsPage.searchAppointment(appointmentId);
@@ -204,7 +205,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Filter appointments by "Canceled" status
     await appointmentsPage.filterByStatus('Canceled');
@@ -223,7 +224,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create a confirmed appointment via API so cancel option is guaranteed
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
       participant: {
@@ -238,7 +239,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     expect(created.id).toBeGreaterThan(0);
 
     // 2-3. Navigate to Appointments page and search by created ID
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-7. Click on 3 dots, select Cancel appointment, hover 0/500 text and verify tooltip
@@ -253,7 +254,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Observe header and verify "External ID" is showing properly
     await appointmentsPage.verifyExternalIdHeaderDisplayed();
@@ -271,7 +272,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
     // 1. Create appointment via API with unique passport number
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
       participant: {
@@ -286,7 +287,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     expect(created.id).toBeGreaterThan(0);
 
     // 2-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Input participant passport number into search bar and verify appointments retrieved
     await appointmentsPage.searchAppointmentsByParticipant(passportNumber);
@@ -303,7 +304,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4-8. Open table filters and verify filter categories (Users, Procedures, Entities, Types of meeting)
     await appointmentsPage.verifyTableFilterOptionsDisplayed();
@@ -317,7 +318,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4-5. Click 3 dots and select Participants -> List of attendees wizard displayed
     await appointmentsPage.openParticipantsDrawer();
@@ -331,7 +332,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Confirmed" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('Confirmed');
@@ -346,7 +347,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Completed" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('Completed');
@@ -362,7 +363,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Confirmed" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('Confirmed');
@@ -377,7 +378,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "In progress" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('In progress');
@@ -392,7 +393,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Pending report" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('Pending report');
@@ -407,7 +408,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Completed" appointments from dropdown and verify list is displayed
     await appointmentsPage.filterByStatus('Completed');
@@ -423,7 +424,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     page,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.dismissToastOrModal();
 
     // 4. Select "Confirmed" / Scheduled appointments
@@ -443,7 +444,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "In progress" appointments
     await appointmentsPage.filterByStatus('In progress');
@@ -461,7 +462,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Pending report" appointments
     await appointmentsPage.filterByStatus('Pending report');
@@ -479,7 +480,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Select "Completed" appointments
     await appointmentsPage.filterByStatus('Completed');
@@ -499,7 +500,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     page,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.dismissToastOrModal();
     const tableOrEmpty = appointmentsPage.appointmentsTable.or(page.locator('text=/No appointments|No hay citas|No results/i')).first();
     await expect(tableOrEmpty).toBeVisible({ timeout: 10000 });
@@ -517,7 +518,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4-5. Change date / period filter to "This month"
     await appointmentsPage.filterByPeriod('This month');
@@ -534,7 +535,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     page,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Click Documents button on appointment row
     const docModalBtn = page.locator('button:has(.ri-file-text-line), [id*="documents"], [aria-label*="document" i], td:nth-child(6) button').first();
@@ -556,14 +557,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     page,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.dismissToastOrModal();
 
     // 4. Click gear button in the table header to open column customization
     const gearBtn = page.locator('th button:has([class*="settings" i]), th button:has(.ri-settings-3-line), th [aria-label*="Settings" i], th [class*="Settings" i]').first();
     await expect(gearBtn).toBeVisible({ timeout: 10000 });
     await gearBtn.click();
-    await page.waitForTimeout(500);
 
     // 5. Select "Type" option from the menu
     const typeOption = page.locator('[role="menuitem"], [role="option"], label, span').filter({ hasText: /^Type$|^Tipo$/i }).first();
@@ -579,7 +579,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Verify Meeting Types filter in filter drawer
     await appointmentsPage.verifyMeetingTypesFilterContainsTypes();
@@ -589,7 +589,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Verify no alert icon in canceled status appointments
     await appointmentsPage.verifyAlertIconHiddenForCanceledAppointments();
@@ -599,7 +599,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Verify "Send notification" option in 3-dots actions menu
     await appointmentsPage.verifySendNotificationOptionInActionsMenu();
@@ -609,7 +609,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Verify Record number field in Details section
     await appointmentsPage.verifyRecordNumberInAppointmentDetails();
@@ -619,7 +619,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 4. Verify Record number in appointment preview
     await appointmentsPage.verifyRecordNumberInAppointmentPreview();
@@ -629,7 +629,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Open New appointment drawer
     await appointmentsPage.openNewAppointmentDrawer();
@@ -645,7 +645,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Open New appointment drawer
     await appointmentsPage.openNewAppointmentDrawer();
@@ -667,7 +667,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     let appointmentId: number | undefined;
     await test.step('Create appointment with observations via API', async () => {
       const created = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: 3955,
         procedureTitle: 'Prueba iñaki',
         participant: {
@@ -684,7 +684,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
 
     // 2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Search and verify observations in review/preview
     await appointmentsPage.searchAppointment(appointmentId!);
@@ -701,7 +701,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     let appointmentId: number | undefined;
     await test.step('Create appointment with observations via API', async () => {
       const created = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: 3955,
         procedureTitle: 'Prueba iñaki',
         participant: {
@@ -718,7 +718,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
 
     // 2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Search for appointment and verify comments/observations modal
     await appointmentsPage.searchAppointment(appointmentId!);
@@ -729,7 +729,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify alerts modal access and listing
     await appointmentsPage.verifyAlertsModalAccessAndListing();
@@ -739,7 +739,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify "Assigned agent" string replaces "Professional" in column customization
     await appointmentsPage.verifyAgentAssignedStringInTableAndColumns();
@@ -749,7 +749,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify appointment creation without email
     await appointmentsPage.verifyAppointmentCreationWithoutEmail('Prueba iñaki');
@@ -759,7 +759,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify column sorting functionality
     await appointmentsPage.verifyAppointmentsColumnSorting();
@@ -769,7 +769,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify Change meeting organization modal
     await appointmentsPage.verifyChangeMeetingOrganizationModal();
@@ -779,7 +779,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify blocking reason textarea is required before Block button is enabled
     await appointmentsPage.verifyBlockingReasonRequirementInBlockModal();
@@ -789,7 +789,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify both Video appointment and Face-to-Face tabs exist and are selectable
     await appointmentsPage.verifyAppointmentsTabsVideoAndFaceToFace();
@@ -799,7 +799,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify Block access action availability in process menu
     await appointmentsPage.verifyBlockAccessOptionInProcessActionsMenu();
@@ -809,7 +809,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Verify Cancel action availability in process menu
     await appointmentsPage.verifyCancelActionInProcessActionsMenu();
@@ -819,7 +819,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3-5. Open Documents modal, enter folder, and verify storage options & upload zone
     await appointmentsPage.verifyAppointmentStorageOptionsAndUploadZone();
@@ -831,13 +831,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create a confirmed appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search for created appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-6. Open 3-dots, select Send notification, compose title and message, click Send
@@ -850,13 +850,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-8. Open 3-dots -> Participants -> Participant 3-dots -> Message -> View notifications
@@ -869,13 +869,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1-14. Create appointment via API and verify in Appointments module
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
     expect(created.id).toBeGreaterThan(0);
 
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
     const row = await appointmentsPage.getAppointmentRow(created.id);
     await expect(row).toBeVisible();
@@ -887,11 +887,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1-3. Create appointment and navigate
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-17. Upload document into "Other documentation" section
@@ -903,7 +903,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page and verify delivery failure alert modal
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyDeliveryFailureAlertModal();
   });
 
@@ -913,13 +913,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4. Verify administrator does not have "Hold appointment" / "Start appointment" action
@@ -932,13 +932,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-6. Open 3-dots and verify reschedule appointment modal
@@ -951,13 +951,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-6. Cancel the appointment via UI
@@ -969,7 +969,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page and verify alerts modal
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyAlertsModalAccessAndListing();
   });
 
@@ -978,7 +978,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     page,
   }) => {
     // 1-2. Navigate to Appointments page
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
 
     // 3. Select status filter and choose "In pause"
     await appointmentsPage.filterByStatus('In pause|En pausa');
@@ -994,13 +994,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-5. Verify Hold/Pausar action is not available in the row menu for administrator
@@ -1013,13 +1013,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-6. Block appointment access with reason and verify success toast
@@ -1032,13 +1032,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4. Block access first
@@ -1054,13 +1054,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4. Block access with reason
@@ -1075,7 +1075,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-4. Navigate to Appointments page, open attendees for completed appointment and verify notification channels
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyCompletedAppointmentNotificationChannelsRestricted();
   });
 
@@ -1085,13 +1085,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-5. Verify cancel action and cancel appointment with observations
@@ -1104,13 +1104,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-5. Verify cancel action and cancel appointment with observations
@@ -1123,13 +1123,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-3. Navigate to Appointments page and search appointment
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
 
     // 4-5. Verify cancel action and cancel appointment with observations
@@ -1149,13 +1149,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     // 1. Create confirmed appointment via API
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     // 2-5. Open appointment Review/Edit screen and validate header icon, name, type, status, and actions menu
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
     await appointmentsPage.verifyAppointmentHeaderScreenInformation(created.id);
   });
@@ -1164,7 +1164,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-4. Navigate to Appointments and verify Status, Period, Users, Procedures, Entities, and Type of meeting filters
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyAllAppointmentFiltersAvailable();
   });
 
@@ -1172,7 +1172,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-6. Navigate to Appointments, open Entities filter dropdown, verify linked entities and filter
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyEntitiesFilterWithMultipleEntities();
   });
 
@@ -1180,14 +1180,14 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     // 1-9. Navigate to Appointments, advance to Step 3 (Personal details), submit empty fields and verify validation errors
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyAddParticipantRequiredFieldsValidation('Prueba iñaki');
   });
 
   test('The user is not able to add participant if the Telephone number field is populated with invalid data - Participant tab @OVAC-5259 @regression', async ({
     appointmentsPage,
   }) => {
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyAddParticipantInvalidPhoneValidation('Prueba iñaki');
   });
 
@@ -1196,12 +1196,12 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
     await appointmentsPage.editParticipantInAppointment(created.id, `EditedPart${Date.now().toString().slice(-4)}`);
   });
@@ -1211,12 +1211,12 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.searchAppointment(created.id);
     await appointmentsPage.verifyAppointmentHistoryDrawer(created.id);
   });
@@ -1224,7 +1224,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   test('Verify that "Prepare room" and "Mark as test appointment" are not displayed on grid anymore @OVAC-5643 @regression', async ({
     appointmentsPage,
   }) => {
-    await appointmentsPage.navigateToAppointmentsPage(1112);
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyPrepareRoomAndMarkTestRemovedFromGrid();
   });
 
@@ -1233,7 +1233,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1260,7 +1260,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1281,7 +1281,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1327,7 +1327,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       expect(rigidProcId, `Expected numeric procedure ID in URL ${page.url()}`).toBeTruthy();
 
       const created = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: Number(rigidProcId),
         procedureTitle: procTitle,
       });
@@ -1354,7 +1354,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     test.slow();
     await runWithRigidProcedureAppointment('RigidTrial', proceduresPage, page, request, (apptId) =>
-      appointmentsPage.verifyTrialMeetingSelectableForRigidProcedure(apptId, 1112)
+      appointmentsPage.verifyTrialMeetingSelectableForRigidProcedure(apptId, envConfig.defaults.companyId)
     );
   });
 
@@ -1366,7 +1366,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     test.slow();
     await runWithRigidProcedureAppointment('RigidReadOnly', proceduresPage, page, request, (apptId) =>
-      appointmentsPage.verifyReadOnlyModeSelectableForRigidProcedure(apptId, 1112)
+      appointmentsPage.verifyReadOnlyModeSelectableForRigidProcedure(apptId, envConfig.defaults.companyId)
     );
   });
 
@@ -1376,7 +1376,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     const obsText = `Auto Room Observations 5833 ${Date.now()}`;
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
       dateStart: new Date(Date.now() + 2 * 60 * 1000),
@@ -1384,7 +1384,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
 
     try {
-      await appointmentsPage.verifyObservationsModalOnEnteringRoom(created.id, obsText, 1112);
+      await appointmentsPage.verifyObservationsModalOnEnteringRoom(created.id, obsText, envConfig.defaults.companyId);
     } finally {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
@@ -1395,7 +1395,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1421,7 +1421,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
 
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1453,7 +1453,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     if (targetStart.getDay() === 0) targetStart.setDate(targetStart.getDate() + 1);
 
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
       dateStart: targetStart,
@@ -1474,7 +1474,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
         zipcode: '71000',
       });
 
-      await appointmentsPage.verifyOnlyFirstParticipantOnCalendarChip(firstName, secondName, 1112, targetStart);
+      await appointmentsPage.verifyOnlyFirstParticipantOnCalendarChip(firstName, secondName, envConfig.defaults.companyId, targetStart);
     } finally {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
@@ -1492,7 +1492,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     tpl.content = `DescTemplateBody_${Date.now()}`;
 
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1522,7 +1522,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     tpl.content = `ConsentTemplateBody_${Date.now()}`;
 
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1550,7 +1550,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1567,7 +1567,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1588,7 +1588,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1605,7 +1605,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
@@ -1624,7 +1624,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     const publicContext = await browser.newContext();
     const publicPage = await publicContext.newPage();
     try {
-      await appointmentsPage.verifyPublicBookingSpainExcludedForCUE(publicPage, 1112, 3955);
+      await appointmentsPage.verifyPublicBookingSpainExcludedForCUE(publicPage, envConfig.defaults.companyId, 3955);
     } finally {
       await publicContext.close();
     }
@@ -1637,7 +1637,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     const publicContext = await browser.newContext();
     const publicPage = await publicContext.newPage();
     try {
-      await appointmentsPage.verifyPublicBookingRequiresTinField(publicPage, 1112, 3955);
+      await appointmentsPage.verifyPublicBookingRequiresTinField(publicPage, envConfig.defaults.companyId, 3955);
     } finally {
       await publicContext.close();
     }
@@ -1675,7 +1675,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       await proceduresPage.publishProcedure();
 
       const created = await AppointmentApiHelper.createAppointment(request, {
-        companyId: 1112,
+        companyId: envConfig.defaults.companyId,
         procedureId: Number(linearProcId),
         procedureTitle: procTitle,
         dateStart: new Date(Date.now() + 2 * 60 * 1000),
@@ -1705,7 +1705,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     test.slow();
     const procDocTitle = `ProcDoc_${Date.now()}`;
     await runWithLinearProcedureAndDocAppointment('LinearDocRO', procDocTitle, proceduresPage, page, request, (apptId) =>
-      appointmentsPage.verifyProcedureDocCannotBeEditedInLiveRoom(apptId, procDocTitle, 1112)
+      appointmentsPage.verifyProcedureDocCannotBeEditedInLiveRoom(apptId, procDocTitle, envConfig.defaults.companyId)
     );
   });
 
@@ -1719,7 +1719,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     const procDocTitle = `BaseDoc_${Date.now()}`;
     const newApptDocTitle = `ApptDoc_${Date.now()}`;
     await runWithLinearProcedureAndDocAppointment('LinearDocAdd', procDocTitle, proceduresPage, page, request, (apptId) =>
-      appointmentsPage.addNewDocumentationInLiveRoom(apptId, newApptDocTitle, 1112)
+      appointmentsPage.addNewDocumentationInLiveRoom(apptId, newApptDocTitle, envConfig.defaults.companyId)
     );
   });
 
@@ -1728,13 +1728,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
     });
 
     try {
-      await appointmentsPage.saveConfigurationChangesAndContinueToReview(created.id, 1112);
+      await appointmentsPage.saveConfigurationChangesAndContinueToReview(created.id, envConfig.defaults.companyId);
     } finally {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
@@ -1746,7 +1746,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     options: { dateStart?: Date; observations?: string } = {}
   ) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
-      companyId: 1112,
+      companyId: envConfig.defaults.companyId,
       procedureId: 3955,
       procedureTitle: 'Prueba iñaki',
       ...(options.dateStart ? { dateStart: options.dateStart } : {}),
@@ -1762,7 +1762,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   test('Test all columns on the Appointments page: Date, Ref, External ID, Attendees, Procedures, Documents, Professional, Entity, Attendance, Type, Status, Resolution Status, and Actions @OVAC-4949 @regression', async ({
     appointmentsPage,
   }) => {
-    await appointmentsPage.verifyAllColumnsAndToggleVisibility(1112);
+    await appointmentsPage.verifyAllColumnsAndToggleVisibility(envConfig.defaults.companyId);
   });
 
   test('Search for video call appointment and in-person appointment by id, participants, etc @OVAC-4946 @regression', async ({
@@ -1770,7 +1770,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifySearchVideoAndInPersonAppointments(created.id, 1112);
+      await appointmentsPage.verifySearchVideoAndInPersonAppointments(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1782,7 +1782,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await withCreatedAppointment(
       request,
       async () => {
-        await appointmentsPage.verifyCalendarViewCreateAndThreeDotMenu('Ammar Micijevic', 1112);
+        await appointmentsPage.verifyCalendarViewCreateAndThreeDotMenu('Ammar Micijevic', envConfig.defaults.companyId);
       },
       { dateStart: todaySlot }
     );
@@ -1793,7 +1793,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifyParticipantsStepAppendsParticipantsToUrl(created.id, 1112);
+      await appointmentsPage.verifyParticipantsStepAppendsParticipantsToUrl(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1813,7 +1813,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
           phone: '61234567',
           zipcode: '28001',
         },
-        1112
+        envConfig.defaults.companyId
       );
     });
   });
@@ -1834,7 +1834,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
           phone: '61234567',
           zipcode: '28001',
         },
-        1112
+        envConfig.defaults.companyId
       );
     });
   });
@@ -1844,7 +1844,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.sendReminderFromPrepareHeaderMenu(created.id, 1112);
+      await appointmentsPage.sendReminderFromPrepareHeaderMenu(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1853,7 +1853,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifyAddConsentSideWindowInPrepareConsents(created.id, 1112);
+      await appointmentsPage.verifyAddConsentSideWindowInPrepareConsents(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1862,7 +1862,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifyAdvanceWithoutConsentInPrepareFlow(created.id, 1112);
+      await appointmentsPage.verifyAdvanceWithoutConsentInPrepareFlow(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1876,7 +1876,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
         created.id,
         `FormInit_${ts}`,
         `FormEdited_${ts}`,
-        1112
+        envConfig.defaults.companyId
       );
     });
   });
@@ -1886,7 +1886,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.saveDocumentationChangesViaContinue(created.id, `SaveDoc_${Date.now()}`, 1112);
+      await appointmentsPage.saveDocumentationChangesViaContinue(created.id, `SaveDoc_${Date.now()}`, envConfig.defaults.companyId);
     });
   });
 
@@ -1895,7 +1895,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.selectFullAndAutomaticRecordingInPrepareConfig(created.id, 1112);
+      await appointmentsPage.selectFullAndAutomaticRecordingInPrepareConfig(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1904,7 +1904,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.advanceFromConfigurationToReviewAndVerifySections(created.id, 1112);
+      await appointmentsPage.advanceFromConfigurationToReviewAndVerifySections(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1913,7 +1913,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     request,
   }) => {
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifyOvacLogoInLiveAdminHeader(created.id, 1112);
+      await appointmentsPage.verifyOvacLogoInLiveAdminHeader(created.id, envConfig.defaults.companyId);
     });
   });
 
@@ -1928,7 +1928,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
           created.id,
           `Live room support inquiry ${Date.now()}`,
           path.join(__dirname, '../../test-data/test-logo.png'),
-          1112
+          envConfig.defaults.companyId
         );
       },
       { observations: '' }

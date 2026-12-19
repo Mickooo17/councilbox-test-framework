@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import * as f from '../fixtures';
 import { expect } from '@playwright/test';
 import { DataGenerator } from '../../utils/DataGenerator';
@@ -183,7 +184,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('Verify there is Process Created notification option @XR-3277 @OVAC-5224 @regression', async ({ institutionsPage, page }) => {
         // 1-3. Navigate to Company settings -> Customization -> Notifications
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
 
         // 4. Verify Process Created notification option is displayed
         const processCreatedOption = page.locator('text=/Process created|Proceso creado/i').first();
@@ -192,7 +193,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The user is able to change the Name of the company - Company settings section @XR-1630 @OVAC-5741 @regression', async ({ institutionsPage }) => {
         // 1-3. Navigate to Company settings
-        await institutionsPage.navigateToCompanySettings(1112);
+        await institutionsPage.navigateToCompanySettings(envConfig.defaults.companyId);
 
         // 4. Get current name and verify it can be updated
         const originalName = await institutionsPage.getCompanyName();
@@ -209,7 +210,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The user is able to change the VAT NO/CIF - Company settings section @XR-1629 @OVAC-5746 @regression', async ({ institutionsPage }) => {
         // 1-3. Navigate to Company settings
-        await institutionsPage.navigateToCompanySettings(1112);
+        await institutionsPage.navigateToCompanySettings(envConfig.defaults.companyId);
 
         // 4. Get current CIF and verify it can be edited
         const originalCif = await institutionsPage.getCompanyCif();
@@ -226,7 +227,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The user is able to change the contact e-mail - Company settings section @XR-1628 @OVAC-5745 @regression', async ({ institutionsPage }) => {
         // 1-3. Navigate to Company settings
-        await institutionsPage.navigateToCompanySettings(1112);
+        await institutionsPage.navigateToCompanySettings(envConfig.defaults.companyId);
 
         // 4. Get current contact email and verify it can be edited
         const originalContactEmail = await institutionsPage.getCompanyContactEmail();
@@ -243,7 +244,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The user is able to change the language to English - Company settings section @XR-1627 @OVAC-5768 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Company Settings
-        await institutionsPage.navigateToCompanySettings(1112);
+        await institutionsPage.navigateToCompanySettings(envConfig.defaults.companyId);
 
         // 5. Modify Main language field to English and save
         await institutionsPage.updateCompanyMainLanguage('English');
@@ -257,7 +258,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The user is able to change the Organization logo - Company settings section @XR-1632 @OVAC-5769 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Appearance
-        await institutionsPage.navigateToCustomizationAppearance(1112);
+        await institutionsPage.navigateToCustomizationAppearance(envConfig.defaults.companyId);
 
         // 5-7. Upload organization logo and save
         await institutionsPage.uploadOrganizationLogo('test-data/test-logo.png');
@@ -267,59 +268,59 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('Verify Entity header screen informations @OVAC-5180 @regression', async ({ institutionsPage }) => {
         // 1-3. Navigate to Entities / Company edit and verify header screen information (icon, name, type, status, actions)
-        await institutionsPage.verifyEntitiesHeadingInformation(1112);
+        await institutionsPage.verifyEntitiesHeadingInformation(envConfig.defaults.companyId);
     });
 
     f.test('The fields for the "Message" email notification should have default texts if the notification is not modified @OVAC-5714 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Notifications and open Message notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Message|Mensaje', ['{{', 'name']);
     });
 
     f.test('The fields for the "Process created" email notification should have default texts if the notification is not modified @OVAC-5726 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Notifications and open Process created notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Process created|Proceso creado', ['{{', 'councilId']);
     });
 
     f.test('The fields for the "Documents added" email notification should have default texts if the notification is not modified @OVAC-5678 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Notifications and open Documents added notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Documents added|Documentos añadidos', ['{{', 'councilId']);
     });
 
     f.test('The fields for the "Meeting canceled" email notification should have default texts if the notification is not modified @OVAC-5674 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Notifications and open Meeting canceled notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Meeting canceled|Reunión cancelada|Cita cancelada', ['{{', 'name']);
     });
 
     f.test('The fields for the "Meeting rescheduled" email notification should have default texts if the notification is not modified @OVAC-5672 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Customization -> Notifications and open Meeting rescheduled notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Meeting rescheduled|Reunión reprogramada|Cita reagendada', ['{{', 'name']);
     });
 
     f.test('Verify error message display when attempting to create a schedule without assigned professionals during entity creation @OVAC-5185 @regression', async ({ institutionsPage }) => {
         // 1-4. Navigate to Administration -> Schedule and verify available period validation
-        await institutionsPage.verifyScheduleCreationWithoutProfessionalsShowsError(1112);
+        await institutionsPage.verifyScheduleCreationWithoutProfessionalsShowsError(envConfig.defaults.companyId);
     });
 
     f.test('The fields for the "Documents rejected" email notification should have default texts if the notification is not modified @OVAC-5679 @regression', async ({ institutionsPage }) => {
         // 1-6. Navigate to Customization -> Notifications and open Document/Documents rejected notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Documents? rejected|Documentos rechazados', ['{{', 'councilId', 'message']);
     });
 
     f.test('The fields for the "Meeting created" email notification should have default texts if the notification is not modified @OVAC-5671 @regression', async ({ institutionsPage }) => {
         // 1-6. Navigate to Customization -> Notifications and open Meeting created notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Meeting created|Reunión creada|Cita creada', ['{{', 'dateTime', 'councilId']);
     });
 
     f.test('Verify Consumptions tab is refined and contains Role, Storage and External Services sections @OVAC-5377 @regression', async ({ institutionsPage }) => {
         // 1-3. Open Organization settings and verify Consumptions section cards, Roles & Date filter
-        await institutionsPage.verifyConsumptionsSectionRefined(1112);
+        await institutionsPage.verifyConsumptionsSectionRefined(envConfig.defaults.companyId);
     });
 
     f.test('The user is able to Edit Entity - Entities section @OVAC-5298 @regression', async ({ institutionsPage }) => {
@@ -343,13 +344,13 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The fields for the "Intention to attend" email notification should have default texts if the notification is not modified @OVAC-5713 @regression', async ({ institutionsPage }) => {
         // 1-6. Navigate to Customization -> Notifications and open Intention to attend notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Intention to attend|Intención de asistir', ['{{', 'name']);
     });
 
     f.test('The fields for the "Reminder" email notification should have default texts if the notification is not modified @OVAC-5717 @regression', async ({ institutionsPage }) => {
         // 1-6. Navigate to Customization -> Notifications and open Reminder notification
-        await institutionsPage.navigateToCustomizationNotifications(1112);
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('^Reminder$|^Recordatorio$', ['{{']);
     });
 
@@ -366,7 +367,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
 
     f.test('The "Translations" section has been included within the "Appearance" tab, enabling users to edit titles @OVAC-4912 @regression', async ({ institutionsPage }) => {
         // 1-7. Open Appearance tab, verify Translations section and open title Edit dialog
-        await institutionsPage.verifyTranslationsSectionInAppearance(1112);
+        await institutionsPage.verifyTranslationsSectionInAppearance(envConfig.defaults.companyId);
     });
 });
 
@@ -376,30 +377,30 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
     });
 
     f.test('User is not able to Add entity without populating required fields - Entities section @OVAC-5267 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyAddEntityRequiredFieldsValidation(1112);
+        await institutionsPage.verifyAddEntityRequiredFieldsValidation(envConfig.defaults.companyId);
     });
 
     f.test('The organisation or entity page shows the licenses tab @OVAC-5395 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyLicensesTabVisible(1112);
+        await institutionsPage.verifyLicensesTabVisible(envConfig.defaults.companyId);
     });
 
     f.test('For an organisation or entity, the user can enable or disable licenses @OVAC-5393 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyToggleLicenseEnableDisable(1112);
+        await institutionsPage.verifyToggleLicenseEnableDisable(envConfig.defaults.companyId);
     });
 
     f.test('[Institutions] Verify that "Name" column is sortable @OVAC-5028 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyEntitiesNameColumnSortable(1112);
+        await institutionsPage.verifyEntitiesNameColumnSortable(envConfig.defaults.companyId);
     });
 
     f.test('The "Consumptions" section is presented within the "Details" tab on the institutions page @OVAC-4910 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyConsumptionsSectionInDetailsTab(1112);
+        await institutionsPage.verifyConsumptionsSectionInDetailsTab(envConfig.defaults.companyId);
     });
 
     f.test('User is not able to Add entity with invalid Zip code input - Entities section @OVAC-5266 @regression', async ({ institutionsPage }) => {
         f.test.fail(true, 'Bug v8.8.2: Zip code field accepts invalid input "test" without validation error and creates the entity');
         const instData = DataGenerator.randomInstitutionData();
         try {
-            await institutionsPage.verifyAddEntityInvalidZipCode(instData, 'test', 1112);
+            await institutionsPage.verifyAddEntityInvalidZipCode(instData, 'test', envConfig.defaults.companyId);
         } finally {
             await institutionsPage.deleteInstitution(instData.name).catch(() => {});
         }
@@ -501,6 +502,6 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
     });
 
     f.test('Verify order of location data input fields in Location block for an organization @OVAC-5108 @regression', async ({ institutionsPage }) => {
-        await institutionsPage.verifyLocationBlockFieldsOrder(1112);
+        await institutionsPage.verifyLocationBlockFieldsOrder(envConfig.defaults.companyId);
     });
 });

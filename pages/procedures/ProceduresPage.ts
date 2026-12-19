@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import { Page, Locator, expect, test, Download, APIRequestContext } from '@playwright/test';
 import { BasePage } from '../BasePage';
 import { ProcedureApiHelper, CreateProcedureApiOptions, CreatedProcedureData } from '../../utils/procedures/ProcedureApiHelper';
@@ -209,13 +210,13 @@ export class ProceduresPage extends BasePage {
     /**
      * Finds a procedure by name and deletes it via GraphQL API
      */
-    async deleteProcedureByNameViaApi(requestContext: APIRequestContext, name: string, companyId: number = 1112, reason?: string): Promise<boolean> {
+    async deleteProcedureByNameViaApi(requestContext: APIRequestContext, name: string, companyId: number = envConfig.defaults.companyId, reason?: string): Promise<boolean> {
         return await test.step(`Delete procedure "${name}" via API`, async () => {
             return await ProcedureApiHelper.deleteProcedureByName(requestContext, name, companyId, reason);
         });
     }
 
-    async navigateToProcedureConsents(procedureId: string | number, companyId: number = 1112) {
+    async navigateToProcedureConsents(procedureId: string | number, companyId: number = envConfig.defaults.companyId) {
         await test.step(`Navigate to Consents tab of procedure ${procedureId}`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/consents`), { waitUntil: 'domcontentloaded' });
             await this.page.waitForLoadState('networkidle');
@@ -1508,7 +1509,7 @@ export class ProceduresPage extends BasePage {
     /**
      * Uploads a document in Procedure Documentation drawer, then deletes the attached document via its remove button (OVAC-5144).
      */
-    async verifyDeleteUploadedDocumentInDocumentationDrawer(procedureId: string | number, folderTitle: string, filePath: string, expectedFileToken: string, companyId: number = 1112) {
+    async verifyDeleteUploadedDocumentInDocumentationDrawer(procedureId: string | number, folderTitle: string, filePath: string, expectedFileToken: string, companyId: number = envConfig.defaults.companyId) {
         await test.step('Upload document in Documentation drawer and delete it', async () => {
             await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/documentation`), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -1700,7 +1701,7 @@ export class ProceduresPage extends BasePage {
     /**
      * Verifies documentation folder type buttons and their tooltips in Procedure Documentation '+' drawer (OVAC-5103).
      */
-    async verifyDocumentationFolderTypesAndTooltips(procedureId: number = 3955, companyId: number = 1112) {
+    async verifyDocumentationFolderTypesAndTooltips(procedureId: number = 3955, companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify folder type selection buttons and tooltips on procedure #${procedureId}`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/documentation`), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();

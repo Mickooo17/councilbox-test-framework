@@ -1,3 +1,4 @@
+import envConfig from '../global-env';
 import * as f from './fixtures';
 import { expect } from '@playwright/test';
 import { resolveCompanyUrl } from '../utils/UrlHelper';
@@ -87,7 +88,7 @@ f.test.describe('HomePage - User Profile Tests', () => {
     ];
 
     for (const route of routes) {
-      await page.goto(resolveCompanyUrl(1112, route), { waitUntil: 'domcontentloaded' });
+      await page.goto(resolveCompanyUrl(envConfig.defaults.companyId, route), { waitUntil: 'domcontentloaded' });
       await homePage.dismissToastOrModal();
       await homePage.verifyHeaderLogoVisible();
     }
@@ -172,7 +173,7 @@ f.test.describe('HomePage - User Profile Tests', () => {
     ];
 
     for (const route of routes) {
-      await page.goto(resolveCompanyUrl(1112, route), { waitUntil: 'domcontentloaded' });
+      await page.goto(resolveCompanyUrl(envConfig.defaults.companyId, route), { waitUntil: 'domcontentloaded' });
       await homePage.dismissToastOrModal();
 
       const helpBtn = page.locator('button[aria-label="Help"], button[aria-label="Ayuda"], button:has(.ri-question-line)').first();

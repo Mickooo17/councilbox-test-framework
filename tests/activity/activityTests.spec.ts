@@ -1,3 +1,5 @@
+import { resolveCompanyUrl } from '../../utils/UrlHelper';
+import envConfig from '../../global-env';
 import { test, expect } from '../fixtures';
 
 test.describe('Activity & Dashboard Tests', () => {
@@ -240,13 +242,13 @@ test.describe('Activity & Dashboard Tests', () => {
 
   test('Verify Data By Participant also shows Processes data @XR-3201 @OVAC-4847 @regression', async ({ page, activityPage }) => {
     // 1-3. Navigate to Activity -> Data By Participant
-    await page.goto(activityPage.page.url().includes('activity') ? activityPage.page.url() : 'https://qa.ovac.pre.councilbox.com/company/1112/activity/participant', { waitUntil: 'domcontentloaded' });
+    await page.goto(activityPage.page.url().includes('activity') ? activityPage.page.url() : resolveCompanyUrl(envConfig.defaults.companyId, 'activity/participant'), { waitUntil: 'domcontentloaded' });
     if (!page.url().includes('/activity/participant')) {
       const dataTab = page.locator('button').filter({ hasText: /^DATA BY PARTICIPANT$/i }).first();
       if (await dataTab.isVisible({ timeout: 5000 }).catch(() => false)) {
         await dataTab.click();
       } else {
-        await page.goto('https://qa.ovac.pre.councilbox.com/company/1112/activity/participant', { waitUntil: 'domcontentloaded' });
+        await page.goto(resolveCompanyUrl(envConfig.defaults.companyId, 'activity/participant'), { waitUntil: 'domcontentloaded' });
       }
     }
     await expect(page).toHaveURL(/.*\/activity\/participant/i, { timeout: 15000 });
@@ -256,14 +258,14 @@ test.describe('Activity & Dashboard Tests', () => {
 
   test('The Activity page accurately displays the In pause status on the pie chart @XR-3281 @OVAC-5709 @regression', async ({ activityPage }) => {
     // 1-5. Navigate to Activity / Dashboard
-    await activityPage.navigateToActivity(1112);
+    await activityPage.navigateToActivity(envConfig.defaults.companyId);
     // 6-7. Hover Statuses chart and verify canvas
     await activityPage.hoverDashboardStatusesChart();
   });
 
   test('The administrator is listed in the Assign drop-down list @XR-2409 @OVAC-5583 @regression', async ({ activityPage }) => {
     // 1-5. Navigate to Activity / Dashboard
-    await activityPage.navigateToActivity(1112);
+    await activityPage.navigateToActivity(envConfig.defaults.companyId);
     // 6-7. Open Assign dropdown and verify administrator is listed
     const selected = await activityPage.selectDashboardAssignUser();
     expect(selected.length).toBeGreaterThan(0);
@@ -272,7 +274,7 @@ test.describe('Activity & Dashboard Tests', () => {
 
     test('Verify Management tab is displayed in Activity page @XR-3274 @OVAC-5321 @regression', async ({ activityPage, page }) => {
         // 1-3. Navigate to Activity page
-        await activityPage.navigateToActivity(1112);
+        await activityPage.navigateToActivity(envConfig.defaults.companyId);
         await activityPage.dismissToastOrModal();
 
         // 4. Validate Management/Processes tab is displayed
@@ -394,13 +396,13 @@ test.describe('Activity & Dashboard Tests', () => {
 
     test('The user can export a file containing appointments (process) from the Activity page @OVAC-5396 @regression', async ({ activityPage }) => {
         // 1-5. Navigate to Activity -> Processes tab and export CSV file
-        const downloadedName = await activityPage.exportProcessesCsvFromActivity(1112);
+        const downloadedName = await activityPage.exportProcessesCsvFromActivity(envConfig.defaults.companyId);
         expect(downloadedName).toMatch(/\.csv$/i);
     });
 
     test('Verify biometric identification CSV export is available on the Activity tab @OVAC-5334 @regression', async ({ activityPage }) => {
         // 1-4. Navigate to Activity -> EXPORT -> Biometric identification and verify file download
-        const downloadedName = await activityPage.exportBiometricIdentificationCsvFromActivity(1112);
+        const downloadedName = await activityPage.exportBiometricIdentificationCsvFromActivity(envConfig.defaults.companyId);
         expect(downloadedName).toMatch(/\.csv$/i);
     });
 });

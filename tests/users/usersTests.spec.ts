@@ -585,7 +585,6 @@ f.test.describe('Users - Details Page Tests', () => {
         const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$/i }).first();
         await appTab.waitFor({ state: 'visible', timeout: 10000 });
         await appTab.click();
-        await page.waitForTimeout(1000);
 
         const statusCombo = page.getByRole('combobox', { name: /Status|Estado/i }).or(
             page.locator('.MuiFormControl-root').filter({ hasText: /Status|Estado/i }).locator('[role="combobox"], [role="button"]')
@@ -602,7 +601,6 @@ f.test.describe('Users - Details Page Tests', () => {
         const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$/i }).first();
         await appTab.waitFor({ state: 'visible', timeout: 10000 });
         await appTab.click();
-        await page.waitForTimeout(1000);
 
         const charts = page.locator('canvas, svg, [class*="chart" i]').first();
         await f.expect(charts).toBeVisible({ timeout: 15000 });

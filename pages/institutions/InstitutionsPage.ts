@@ -1,3 +1,4 @@
+import envConfig from '../../global-env';
 import * as path from 'path';
 import { Page, Locator, expect, test } from '@playwright/test';
 import { BasePage } from '../BasePage';
@@ -446,7 +447,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to the company settings page (XR-2605 / XR-1626).
      */
-    async navigateToCompanySettings(_companyId: number = 1112) {
+    async navigateToCompanySettings(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Navigate to company #${_companyId} settings page`, async () => {
             await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
         });
@@ -590,7 +591,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Notifications tab (OVAC-5224).
      */
-    async navigateToCustomizationNotifications(_companyId: number = 1112) {
+    async navigateToCustomizationNotifications(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Navigate to Customization -> Notifications for company #${_companyId}`, async () => {
             await this.openCompanySettingsSection(/Customization|Personalización/i, /^Notifications$|^Notificaciones$/i);
         });
@@ -601,7 +602,7 @@ export class InstitutionsPage extends BasePage {
      */
     async verifyNotificationDefaultTemplateText(notificationName: RegExp | string, expectedKeywords: (RegExp | string)[]) {
         await test.step(`Verify default template text for notification: ${notificationName}`, async () => {
-            await this.navigateToCustomizationNotifications(1112);
+            await this.navigateToCustomizationNotifications(envConfig.defaults.companyId);
 
             const pattern = typeof notificationName === 'string' ? new RegExp(notificationName, 'i') : notificationName;
             const notifRow = this.page.locator('tr, li, [role="row"]')
@@ -644,7 +645,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies error message display when attempting to create a schedule without assigned professionals (OVAC-5185).
      */
-    async verifyScheduleCreationWithoutProfessionalsShowsError(_companyId: number = 1112) {
+    async verifyScheduleCreationWithoutProfessionalsShowsError(_companyId: number = envConfig.defaults.companyId) {
         await test.step('Verify error message display when attempting to create schedule without assigned professionals', async () => {
             await this.openCompanySettingsSection(/Administration|Administración/i, /^Agenda$/i);
 
@@ -720,7 +721,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Appearance tab (OVAC-5769 / XR-1632).
      */
-    async navigateToCustomizationAppearance(_companyId: number = 1112) {
+    async navigateToCustomizationAppearance(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Navigate to Customization -> Appearance for company #${_companyId}`, async () => {
             await this.openCompanySettingsSection(/Customization|Personalización/i, /^Appearance$|^Apariencia$/i);
         });
@@ -742,7 +743,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies Entity header screen informations: icon, name, type, status, actions menu (OVAC-5180).
      */
-    async verifyEntitiesHeadingInformation(_companyId: number = 1112) {
+    async verifyEntitiesHeadingInformation(_companyId: number = envConfig.defaults.companyId) {
         await test.step('Verify entity header screen informations: icon, name, type, status, actions menu', async () => {
             await this.openCompanySettingsSection();
 
@@ -767,7 +768,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to company settings and verifies the Consumptions section contains Roles and External Services/Storage data (OVAC-5377).
      */
-    async verifyConsumptionsSectionRefined(_companyId: number = 1112) {
+    async verifyConsumptionsSectionRefined(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify Consumptions section on company #${_companyId} settings`, async () => {
             await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
 
@@ -855,7 +856,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Customization -> Appearance and verifies the Translations section and title edit modal (OVAC-4912).
      */
-    async verifyTranslationsSectionInAppearance(_companyId: number = 1112) {
+    async verifyTranslationsSectionInAppearance(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify Translations section in Appearance tab for company #${_companyId}`, async () => {
             await this.openCompanySettingsSection(/Customization|Personalización/i, /^Appearance$|^Apariencia$/i);
 
@@ -886,7 +887,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Attempts to add a new entity without filling required fields and verifies validation errors (OVAC-5267).
      */
-    async verifyAddEntityRequiredFieldsValidation(companyId: number = 1112) {
+    async verifyAddEntityRequiredFieldsValidation(companyId: number = envConfig.defaults.companyId) {
         await test.step('Attempt to create entity with empty required fields and verify validation errors', async () => {
             await this.page.goto(resolveCompanyUrl(companyId, 'entities'), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -911,7 +912,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies Licenses tab is present on organization/entity edit page and loads licenses table (OVAC-5395).
      */
-    async verifyLicensesTabVisible(companyId: number = 1112) {
+    async verifyLicensesTabVisible(companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify Licenses tab is visible and functional for entity #${companyId}`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/settings`), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -930,7 +931,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Enables/Disables a license via its 3-dots menu on the Licenses tab and verifies status across Enabled/Disabled filters before restoring original state (OVAC-5393).
      */
-    async verifyToggleLicenseEnableDisable(companyId: number = 1112) {
+    async verifyToggleLicenseEnableDisable(companyId: number = envConfig.defaults.companyId) {
         await test.step(`Toggle license status (Disable -> Enable) for entity #${companyId}`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/licenses`), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -1002,7 +1003,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies the "Name" column on the Institutions (Entities) page sorts rows ascending and descending (OVAC-5028).
      */
-    async verifyEntitiesNameColumnSortable(companyId: number = 1112) {
+    async verifyEntitiesNameColumnSortable(companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify Entities Name column sorting for entity #${companyId}`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, 'entities'), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -1036,7 +1037,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies the Consumptions summary section appears inside the DETAILS tab on Organization settings (OVAC-4910).
      */
-    async verifyConsumptionsSectionInDetailsTab(_companyId: number = 1112) {
+    async verifyConsumptionsSectionInDetailsTab(_companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify Consumptions section in Details tab for entity #${_companyId}`, async () => {
             await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
 
@@ -1055,7 +1056,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Populates required Add Entity fields with an invalid non-numeric Zip code and verifies validation error blocks submission (OVAC-5266).
      */
-    async verifyAddEntityInvalidZipCode(data: InstitutionData, invalidZip: string = 'test', companyId: number = 1112) {
+    async verifyAddEntityInvalidZipCode(data: InstitutionData, invalidZip: string = 'test', companyId: number = envConfig.defaults.companyId) {
         await test.step(`Verify invalid Zip code "${invalidZip}" shows error and blocks entity creation`, async () => {
             await this.page.goto(resolveCompanyUrl(companyId, 'entities/create'), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
@@ -1159,9 +1160,9 @@ export class InstitutionsPage extends BasePage {
     /**
      * Navigates to Entity Users tab for the given entity ID.
      */
-    async navigateToEntityUsersTab(entityId: number | string = 1112) {
+    async navigateToEntityUsersTab(entityId: number | string = envConfig.defaults.companyId) {
         await test.step(`Navigate to Entity #${entityId} Users tab`, async () => {
-            await this.page.goto(resolveCompanyUrl(1112, `entities/edit/${entityId}/general/users`), { waitUntil: 'networkidle' });
+            await this.page.goto(resolveCompanyUrl(envConfig.defaults.companyId, `entities/edit/${entityId}/general/users`), { waitUntil: 'networkidle' });
             await this.dismissToastOrModal();
             await expect(this.page).toHaveURL(new RegExp(`/entities/edit/${entityId}/general/users`, 'i'), { timeout: 15000 });
         });
@@ -1175,7 +1176,7 @@ export class InstitutionsPage extends BasePage {
         entityName: string = 'Grupo Castelar'
     ) {
         await test.step(`Create user "${userData.email}" from Entity Users tab`, async () => {
-            await this.navigateToEntityUsersTab(1112);
+            await this.navigateToEntityUsersTab(envConfig.defaults.companyId);
 
             const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
@@ -1244,7 +1245,7 @@ export class InstitutionsPage extends BasePage {
      */
     async assignUserToEntityViaAssignEntities(entityName: string, userEmail: string, targetEntityId?: number | string) {
         await test.step(`Assign user "${userEmail}" to entity "${entityName}"`, async () => {
-            await this.navigateToEntityUsersTab(1112);
+            await this.navigateToEntityUsersTab(envConfig.defaults.companyId);
 
             const addBtn = this.page.locator('button:has(.ri-add-line), .MuiFab-root').first();
             await addBtn.waitFor({ state: 'visible', timeout: 10000 });
@@ -1296,7 +1297,7 @@ export class InstitutionsPage extends BasePage {
     /**
      * Verifies the order of location input fields in the Location block of company/organization settings (OVAC-5108).
      */
-    async verifyLocationBlockFieldsOrder(companyId: number = 1112) {
+    async verifyLocationBlockFieldsOrder(companyId: number = envConfig.defaults.companyId) {
         await test.step('Verify order of location fields in Company settings Location block', async () => {
             await this.navigateToCompanySettings(companyId);
 

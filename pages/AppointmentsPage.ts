@@ -1,3 +1,4 @@
+import envConfig from '../global-env';
 import { Page, Locator, expect, test } from '@playwright/test';
 import { BasePage } from './BasePage';
 import { resolveCompanyUrl, resolveOriginUrl } from '../utils/UrlHelper';
@@ -103,7 +104,7 @@ export class AppointmentsPage extends BasePage {
     ).first();
   }
 
-  async navigateToAppointmentsPage(companyId: number = 1112) {
+  async navigateToAppointmentsPage(companyId: number = envConfig.defaults.companyId) {
     await test.step('Navigate to Appointments page', async () => {
       await this.page.goto(resolveCompanyUrl(companyId), { waitUntil: 'domcontentloaded' });
       await this.page.waitForLoadState('load');
@@ -1265,7 +1266,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Navigates to the Processes / Managements page.
    */
-  async navigateToProcessesPage(companyId: number = 1112) {
+  async navigateToProcessesPage(companyId: number = envConfig.defaults.companyId) {
     await test.step(`Navigate to Processes page for company #${companyId}`, async () => {
       await this.page.goto(`https://qa.ovac.pre.councilbox.com/company/${companyId}/managements`, { waitUntil: 'domcontentloaded' });
       await this.page.waitForLoadState('load');
@@ -1494,7 +1495,7 @@ export class AppointmentsPage extends BasePage {
     appointmentId: number | string,
     optionPattern: RegExp,
     optionName: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify "${optionName}" toggle is selectable on Configuration tab for appointment #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
@@ -1522,7 +1523,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies "Trial meeting" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5759).
    */
-  async verifyTrialMeetingSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
+  async verifyTrialMeetingSelectableForRigidProcedure(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await this.verifyConfigOptionSelectableForRigidProcedure(
       appointmentId,
       /Trial meeting|Cita de prueba/i,
@@ -1534,7 +1535,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies "Read-only mode" switch on Prepare Configuration tab is enabled and selectable even for a Rigid/Linear procedure (OVAC-5761).
    */
-  async verifyReadOnlyModeSelectableForRigidProcedure(appointmentId: number | string, companyId: number = 1112) {
+  async verifyReadOnlyModeSelectableForRigidProcedure(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await this.verifyConfigOptionSelectableForRigidProcedure(
       appointmentId,
       /Read-only mode|Read only mode|Modo solo lectura/i,
@@ -1549,7 +1550,7 @@ export class AppointmentsPage extends BasePage {
   async addParticipantInPrepareTab(
     appointmentId: number | string,
     participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add participant "${participant.name} ${participant.surname}" on Prepare Participants tab`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'networkidle' });
@@ -1597,7 +1598,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Opens Consents (Steps of the procedure) Prepare tab, adds a consent step, and clicks Continue to save changes (OVAC-5148).
    */
-  async addConsentAndContinueInPrepareTab(appointmentId: number | string, consentTitle: string, companyId: number = 1112) {
+  async addConsentAndContinueInPrepareTab(appointmentId: number | string, consentTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Add consent "${consentTitle}" on Prepare Consents tab and Continue`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -1644,7 +1645,7 @@ export class AppointmentsPage extends BasePage {
     docTitle: string,
     filePath?: string,
     expectedFileToken?: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add new document "${docTitle}" on Prepare Documentation tab`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
@@ -1692,7 +1693,7 @@ export class AppointmentsPage extends BasePage {
   async verifyObservationsModalOnEnteringRoom(
     appointmentId: number | string,
     expectedObservations: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify Observations modal pops open automatically in live room for appointment #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
@@ -1741,7 +1742,7 @@ export class AppointmentsPage extends BasePage {
     appointmentId: number | string,
     initialTitle: string,
     updatedTitle: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Edit document section "${initialTitle}" to "${updatedTitle}" on Prepare Documentation tab`, async () => {
       await this.addDocumentInPrepareDocumentationTab(appointmentId, initialTitle, undefined, undefined, companyId);
@@ -1786,7 +1787,7 @@ export class AppointmentsPage extends BasePage {
     docTitle: string,
     filePath: string,
     expectedFileToken: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify duplicate attachment "${expectedFileToken}" is blocked on Prepare Documentation tab`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
@@ -1829,7 +1830,7 @@ export class AppointmentsPage extends BasePage {
   async verifyOnlyFirstParticipantOnCalendarChip(
     firstParticipantName: string,
     secondParticipantName: string,
-    companyId: number = 1112,
+    companyId: number = envConfig.defaults.companyId,
     targetDate?: Date
   ) {
     await test.step(`Verify Calendar chip shows only "${firstParticipantName}" and excludes "${secondParticipantName}"`, async () => {
@@ -1869,7 +1870,7 @@ export class AppointmentsPage extends BasePage {
     appointmentId: number | string,
     templateName: string,
     expectedContent: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Upload template "${templateName}" in Prepare Details Description field`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
@@ -1893,7 +1894,7 @@ export class AppointmentsPage extends BasePage {
     consentTitle: string,
     templateName: string,
     expectedContent: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Upload template "${templateName}" inside Add consent form on Prepare Consents tab`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
@@ -1940,7 +1941,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies appointment configuration summary details are shown on Prepare Review page (OVAC-5685).
    */
-  async verifyConfigurationSummaryOnPrepareReview(appointmentId: number | string, companyId: number = 1112) {
+  async verifyConfigurationSummaryOnPrepareReview(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify appointment configuration information on Prepare Review page #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -1952,7 +1953,7 @@ export class AppointmentsPage extends BasePage {
     });
   }
 
-  private async openAssignedAgentDropdown(appointmentId: number | string, companyId: number = 1112) {
+  private async openAssignedAgentDropdown(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
     await this.dismissToastOrModal();
 
@@ -1968,7 +1969,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Opens Assigned agent dropdown on Prepare Details tab and returns all visible option labels (OVAC-5682, OVAC-5686).
    */
-  async getAssignedAgentOptionsInPrepareDetails(appointmentId: number | string, companyId: number = 1112): Promise<string[]> {
+  async getAssignedAgentOptionsInPrepareDetails(appointmentId: number | string, companyId: number = envConfig.defaults.companyId): Promise<string[]> {
     return await test.step(`Read Assigned agent options in Prepare Details for #${appointmentId}`, async () => {
       await this.openAssignedAgentDropdown(appointmentId, companyId);
 
@@ -1983,7 +1984,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Selects a valid Professional/Admin-Professional/Agent from Assigned agent dropdown on Prepare Details and saves (OVAC-5686).
    */
-  async assignAgentInPrepareDetails(appointmentId: number | string, agentPattern: RegExp, companyId: number = 1112) {
+  async assignAgentInPrepareDetails(appointmentId: number | string, agentPattern: RegExp, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Select assigned agent matching ${agentPattern} on Prepare Details`, async () => {
       await this.openAssignedAgentDropdown(appointmentId, companyId);
 
@@ -2005,7 +2006,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Cancels an appointment using the header 3-dots menu inside Prepare view (OVAC-5071).
    */
-  async cancelAppointmentFromPrepareHeaderMenu(appointmentId: number | string, observations: string, companyId: number = 1112) {
+  async cancelAppointmentFromPrepareHeaderMenu(appointmentId: number | string, observations: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Cancel appointment #${appointmentId} from Prepare header 3-dots menu`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -2273,7 +2274,7 @@ export class AppointmentsPage extends BasePage {
   async verifyProcessesPageHeaderAndIcon() {
     await test.step('Verify Process icon and header on the processes list page', async () => {
       await this.dismissToastOrModal();
-      await this.page.goto(resolveCompanyUrl(1112, 'managements'));
+      await this.page.goto(resolveCompanyUrl(envConfig.defaults.companyId, 'managements'));
       await this.page.waitForLoadState('networkidle');
       await this.dismissToastOrModal();
 
@@ -2637,7 +2638,7 @@ export class AppointmentsPage extends BasePage {
    */
   private async openPublicBookingPersonalDetailsStep(
     publicPage: Page,
-    companyId: number = 1112,
+    companyId: number = envConfig.defaults.companyId,
     procedureId: number = 3955
   ) {
     await publicPage.goto(`${resolveOriginUrl()}/appointmentform/new/company/${companyId}/procedure/${procedureId}/date`, {
@@ -2679,7 +2680,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies Spain is excluded when "European document + CUE" is selected on public participant booking (OVAC-5616).
    */
-  async verifyPublicBookingSpainExcludedForCUE(publicPage: Page, companyId: number = 1112, procedureId: number = 3955) {
+  async verifyPublicBookingSpainExcludedForCUE(publicPage: Page, companyId: number = envConfig.defaults.companyId, procedureId: number = 3955) {
     await test.step('Verify Spain is excluded from Country list when CUE is selected on public booking', async () => {
       await this.openPublicBookingPersonalDetailsStep(publicPage, companyId, procedureId);
 
@@ -2709,7 +2710,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies public booking cannot continue without populating the required TIN / Identification No. field (OVAC-5525).
    */
-  async verifyPublicBookingRequiresTinField(publicPage: Page, companyId: number = 1112, procedureId: number = 3955) {
+  async verifyPublicBookingRequiresTinField(publicPage: Page, companyId: number = envConfig.defaults.companyId, procedureId: number = 3955) {
     await test.step('Verify TIN field is mandatory on public booking Step 4', async () => {
       await this.openPublicBookingPersonalDetailsStep(publicPage, companyId, procedureId);
 
@@ -2741,7 +2742,7 @@ export class AppointmentsPage extends BasePage {
    * Navigates to live room Documentation tab for a Linear procedure appointment and verifies
    * inherited procedure documentation only exposes "History" (no Edit/Delete) (OVAC-5695).
    */
-  async verifyProcedureDocCannotBeEditedInLiveRoom(appointmentId: number | string, procDocTitle: string, companyId: number = 1112) {
+  async verifyProcedureDocCannotBeEditedInLiveRoom(appointmentId: number | string, procDocTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify procedure doc "${procDocTitle}" cannot be edited/deleted in live room #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -2771,7 +2772,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Navigates to live room Documentation tab for a Linear procedure appointment and adds a new documentation section (OVAC-5693).
    */
-  async addNewDocumentationInLiveRoom(appointmentId: number | string, newDocTitle: string, companyId: number = 1112) {
+  async addNewDocumentationInLiveRoom(appointmentId: number | string, newDocTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Add new documentation "${newDocTitle}" inside live room #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -2800,7 +2801,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Toggles a configuration switch on Prepare Configuration tab and clicks Continue to save to Review (OVAC-5171).
    */
-  async saveConfigurationChangesAndContinueToReview(appointmentId: number | string, companyId: number = 1112) {
+  async saveConfigurationChangesAndContinueToReview(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Toggle option and save Configuration changes via Continue for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -2829,7 +2830,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies all Appointments grid column options exist in Column Settings and toggling a column hides/restores its header (OVAC-4949).
    */
-  async verifyAllColumnsAndToggleVisibility(companyId: number = 1112) {
+  async verifyAllColumnsAndToggleVisibility(companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify all column options in Appointments grid and toggle column visibility', async () => {
       await this.navigateToAppointmentsPage(companyId);
       await expect(this.appointmentsTable).toBeVisible({ timeout: 15000 });
@@ -2889,7 +2890,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies searching video-call appointments and in-person appointments by ID/reference/participant (OVAC-4946).
    */
-  async verifySearchVideoAndInPersonAppointments(videoAppointmentId: number | string, companyId: number = 1112) {
+  async verifySearchVideoAndInPersonAppointments(videoAppointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Search video appointment #${videoAppointmentId} and verify in-person appointment search`, async () => {
       await this.navigateToAppointmentsPage(companyId);
 
@@ -2949,7 +2950,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies Calendar view displays the create appointment drawer and event 3-dots action menu (OVAC-4945).
    */
-  async verifyCalendarViewCreateAndThreeDotMenu(participantFullName: string, companyId: number = 1112) {
+  async verifyCalendarViewCreateAndThreeDotMenu(participantFullName: string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify Calendar view create appointment drawer and 3-dot menu', async () => {
       await this.navigateToAppointmentsPage(companyId);
       await this.switchToCalendarView();
@@ -3001,7 +3002,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies navigating from Prepare Details to Participants updates the URL to end with /participants (OVAC-4933).
    */
-  async verifyParticipantsStepAppendsParticipantsToUrl(appointmentId: number | string, companyId: number = 1112) {
+  async verifyParticipantsStepAppendsParticipantsToUrl(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify navigating from Details to Participants appends /participants for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3018,7 +3019,7 @@ export class AppointmentsPage extends BasePage {
   async saveParticipantChangesViaContinue(
     appointmentId: number | string,
     participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add participant and save changes via Continue for #${appointmentId}`, async () => {
       await this.addParticipantInPrepareTab(appointmentId, participant, companyId);
@@ -3040,7 +3041,7 @@ export class AppointmentsPage extends BasePage {
   async searchParticipantOnPrepareParticipantsTab(
     appointmentId: number | string,
     participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Search participant "${participant.name}" on Prepare Participants tab`, async () => {
       await this.addParticipantInPrepareTab(appointmentId, participant, companyId);
@@ -3067,7 +3068,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Opens Prepare Review header 3-dots menu, clicks "Send reminder", confirms, and verifies API + modal completion (OVAC-5201).
    */
-  async sendReminderFromPrepareHeaderMenu(appointmentId: number | string, companyId: number = 1112) {
+  async sendReminderFromPrepareHeaderMenu(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Send reminder from Prepare header 3-dots menu for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3101,7 +3102,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Opens the Add Consent side window from the '+' button on Prepare Consents tab and verifies consent types (OVAC-4902).
    */
-  async verifyAddConsentSideWindowInPrepareConsents(appointmentId: number | string, companyId: number = 1112) {
+  async verifyAddConsentSideWindowInPrepareConsents(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify Add consent side window on Prepare Consents tab for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3123,7 +3124,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Advances past Prepare Consents tab via Continue without adding any consent (OVAC-5198).
    */
-  async verifyAdvanceWithoutConsentInPrepareFlow(appointmentId: number | string, companyId: number = 1112) {
+  async verifyAdvanceWithoutConsentInPrepareFlow(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify advancing past Consents without adding consents for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3141,7 +3142,7 @@ export class AppointmentsPage extends BasePage {
     appointmentId: number | string,
     initialTitle: string,
     updatedTitle: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add and edit FORM consent "${initialTitle}" -> "${updatedTitle}" for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
@@ -3214,7 +3215,7 @@ export class AppointmentsPage extends BasePage {
   async saveDocumentationChangesViaContinue(
     appointmentId: number | string,
     docTitle: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add documentation "${docTitle}" and save via Continue for #${appointmentId}`, async () => {
       await this.addDocumentInPrepareDocumentationTab(appointmentId, docTitle, undefined, undefined, companyId);
@@ -3233,7 +3234,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Selects 'Full and automatic recording' on Prepare Configuration tab and verifies it on Review (OVAC-5176).
    */
-  async selectFullAndAutomaticRecordingInPrepareConfig(appointmentId: number | string, companyId: number = 1112) {
+  async selectFullAndAutomaticRecordingInPrepareConfig(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Select Full and automatic recording on Prepare Configuration for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3271,7 +3272,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Advances from Configuration tab to Review tab and verifies all Review summary sections (OVAC-5170).
    */
-  async advanceFromConfigurationToReviewAndVerifySections(appointmentId: number | string, companyId: number = 1112) {
+  async advanceFromConfigurationToReviewAndVerifySections(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Advance from Configuration to Review and verify Review sections for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3294,7 +3295,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies the OVAC logo is rendered on the right side of the live admin room header next to the main logo (OVAC-4957).
    */
-  async verifyOvacLogoInLiveAdminHeader(appointmentId: number | string, companyId: number = 1112) {
+  async verifyOvacLogoInLiveAdminHeader(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify OVAC logo on right side of live admin header for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
@@ -3330,7 +3331,7 @@ export class AppointmentsPage extends BasePage {
     appointmentId: number | string,
     messageText: string,
     attachmentPath: string,
-    companyId: number = 1112
+    companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Send Support message with attachment from live room #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
