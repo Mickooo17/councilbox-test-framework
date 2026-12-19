@@ -32,7 +32,8 @@ const chromiumLaunchOptions = {
 
 export default defineConfig({
   timeout: 60000,
-  workers: 6,
+  // 2 workers per CI runner avoids starving 2-vCPU ubuntu-latest runners (sharded 3x2 = 6 total workers)
+  workers: process.env.CI ? 2 : 6,
   // One retry in CI separates flaky failures from real ones; locally a failure shows up right away
   retries: process.env.CI ? 1 : 0,
   projects: [
