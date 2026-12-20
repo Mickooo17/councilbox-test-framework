@@ -1,0 +1,39 @@
+name: Weekly Staging Cleanup
+
+on:
+  schedule:
+    - cron: '0 4 * * 0' # Every Sunday at 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview matching records without deleting them'
+        type: boolean
+        default: true
+
+jobs:
+  cleanup:
+    name: Clean Orphaned Automation Data (Staging)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run staging cleanup script
+        env:
+          TEST_ENV: 'staging'
+          DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || format('{0}', github.event.inputs.dry_run) }}
+          MAX_DELETE: '50'
+          STAGING_ADMIN_PROFESSIONAL_PASSWORD: ${{ secrets.STAGING_ADMIN_PROFESSIONAL_PASSWORD }}
+        run: npm run cleanup:staging

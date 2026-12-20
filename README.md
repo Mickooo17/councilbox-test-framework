@@ -72,7 +72,22 @@ Override defaults with `GEMINI_MODEL` and `GEMINI_THINKING_LEVEL`.
 ## CI/CD (GitHub Actions)
 
 - **`.github/workflows/playwright.yml`** — runs `npm run typecheck` and `npm run lint` on pushes and pull requests to `main`.
-- **`.github/workflows/e2e-tests.yml`** — scheduled weekday run (`06:00 UTC`) and manual dispatch (`test_file`, `test_title`, `send_email`). Generates Allure reports, runs AI Failure Triage, deploys to GitHub Pages (keeps last 5 builds), and sends email & MS Teams notifications.
+- **`.github/workflows/e2e-tests.yml`** — scheduled weekday run (`06:00 UTC`) across 3 shards (2 workers each = 6 total) and manual dispatch (`test_file`, `test_title`, `send_email`). Merges shard results, generates Allure reports, runs AI Failure Triage, deploys to GitHub Pages (keeps last 5 builds), and sends email & MS Teams notifications.
+- **`.github/workflows/cleanup-staging.yml`** — weekly Sunday run (`04:00 UTC`) and manual dispatch (`dry_run` defaults to `true`) that removes strictly prefixed orphaned automation users (`AUTO_NAME_*` / `auto_user_*@test*.com`) and procedures (`Automation Procedure *`) from staging (hard-blocked on `prod`).
+
+Local preview:
+```bash
+npm run cleanup:staging
+```
+
+### Automatic Per-Test Cleanup Fixture
+
+Tests can use the `cleanup` fixture from `tests/fixtures.ts` to automatically cancel/delete created resources even when a test fails or times out:
+
+```ts
+const user = await UserApiHelper.createUser(request);
+cleanup.trackUser(user.id);
+```
 
 Required GitHub Actions secrets:
 - `STAGING_ADMIN_PROFESSIONAL_PASSWORD`
