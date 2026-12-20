@@ -18,6 +18,7 @@ import { ProceduresPage } from '../pages/procedures/ProceduresPage';
 import { ActivityPage } from '../pages/activity/ActivityPage';
 import { LegalTextsPage } from '../pages/institutions/LegalTextsPage';
 import { resolveLoginUrl } from '../utils/UrlHelper';
+import { CleanupTracker } from '../utils/CleanupTracker';
 
 export const adminUser = envConfig.users.admin;
 export const adminProfessionalUser = envConfig.users.adminProfessional;
@@ -57,6 +58,7 @@ export const test = base.extend<{
   appointmentsPage: AppointmentsPage;
   activityPage: ActivityPage;
   legalTextsPage: LegalTextsPage;
+  cleanup: CleanupTracker;
   page: Page;
 }>({
   loginPage: async ({ page }, use) => {
@@ -100,6 +102,11 @@ export const test = base.extend<{
   },
   legalTextsPage: async ({ page }, use) => {
     await use(new LegalTextsPage(page));
+  },
+  cleanup: async ({ request }, use) => {
+    const tracker = new CleanupTracker();
+    await use(tracker);
+    await tracker.runAll(request);
   },
   page: async ({ page }, use, testInfo) => {
     const diagnostics: string[] = [];

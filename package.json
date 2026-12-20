@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "report:ci": "node generate-allure-meta.js && allure generate allure-results -o allure-report",
-    "report:dashboard": "node trace-dashboard/scripts/generate.mjs allure-report dashboard-report.html Councilbox"
+    "report:dashboard": "node trace-dashboard/scripts/generate.mjs allure-report dashboard-report.html Councilbox",
+    "cleanup:staging": "ts-node --compiler-options \"{\\\"module\\\":\\\"commonjs\\\",\\\"moduleResolution\\\":\\\"node\\\",\\\"esModuleInterop\\\":true}\" scripts/cleanup-staging.ts"
   },
   "keywords": [],
   "author": "",
