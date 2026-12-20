@@ -1,2 +1,0 @@
-[AppointmentDataStore] Saved appointment ID #69034 (111211126903420264bebb)
-[AppointmentApiHelper] Successfully canceled appointment ID #69034
