@@ -1,2 +1,0 @@
-[AppointmentDataStore] Saved appointment ID #69150 (111211126915020260a128)
-[API Test] Successfully created Appointment ID: 69150, Case: 111211126915020260a128
