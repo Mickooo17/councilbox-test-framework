@@ -1,0 +1,14 @@
+[
+  {
+    "buildNumber": "158",
+    "startTime": "2026-12-24T09:53:44.945Z",
+    "duration": 2144604.3500976562,
+    "total": 399,
+    "passed": 362,
+    "failed": 20,
+    "flaky": 6,
+    "skipped": 11,
+    "passRate": 92.2,
+    "errors": 0
+  }
+]

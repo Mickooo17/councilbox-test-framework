@@ -1,2 +1,0 @@
-[UserDataStore] Saved user ID #5561 (AutoAdmin AgentTester - auto_user_381223@test7731.com)
-[API Test] Successfully created Admin Agent User: ID=5561, Email=auto_user_381223@test7731.com, Name=AutoAdmin AgentTester

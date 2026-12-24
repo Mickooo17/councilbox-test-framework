@@ -1,2 +1,0 @@
-[UserDataStore] Saved user ID #5510 (AUTO_NAME_062339 AUTO_SURNAME_062339 - auto_user_062339@test7386.com)
-[UserDataStore] Updated user ID #5510 (AUTO_NAME_062339 AUTO_SURNAME_062339)

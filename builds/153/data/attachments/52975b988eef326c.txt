@@ -1,2 +1,0 @@
-[CONSOLE ERROR] Permissions policy violation: unload is not allowed in this document.
-[GRAPHQL] operation=ActivateUserScoreNotifications status=200 error="Cannot read properties of undefined (reading 'Company')"
