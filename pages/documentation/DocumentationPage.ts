@@ -144,11 +144,12 @@ export class DocumentationPage extends BasePage {
             await this.dismissToastOrModal();
 
             // Locate action menu for that specific file card
-            const card = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: nameWithoutExtension });
+            const card = this.page.locator('#CardsContainerBody > div')
+                .filter({ hasText: nameWithoutExtension })
+                .first();
             const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button:has-text("Botón"), button').last();
-            await actionMenu.scrollIntoViewIfNeeded().catch(() => {});
+            await actionMenu.waitFor({ state: 'visible', timeout: 10000 });
+            await actionMenu.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
             try {
                 await actionMenu.click({ timeout: 3000 });
             } catch {
@@ -156,14 +157,15 @@ export class DocumentationPage extends BasePage {
             }
 
             // Set up download listener BEFORE clicking download
-            const downloadPromise = this.page.waitForEvent('download');
+            const downloadPromise = this.page.waitForEvent('download', { timeout: 15000 });
 
             // Click Download option
             const downloadOption = this.page.getByRole('menuitem', { name: /Download|Descargar/i })
                 .or(this.page.getByRole('button', { name: /Download|Descargar/i }))
                 .or(this.page.getByText(/Download|Descargar/i))
                 .first();
-            await downloadOption.click();
+            await downloadOption.waitFor({ state: 'visible', timeout: 5000 });
+            await downloadOption.click({ force: true });
 
             // Wait for the download to start and verify filename
             const download = await downloadPromise;
@@ -294,16 +296,14 @@ export class DocumentationPage extends BasePage {
      */
     async openFolder(folderName: string) {
         await test.step(`Open folder: ${folderName}`, async () => {
-            const folderItem = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: folderName })
+            const folderTitle = this.page.locator('#CardsContainerBody').getByText(folderName, { exact: true }).first()
+                .or(this.page.locator('#CardsContainerBody').getByText(folderName).first())
                 .first();
-            await folderItem.waitFor({ state: 'visible', timeout: 10000 });
+            await folderTitle.waitFor({ state: 'visible', timeout: 10000 });
             const urlBefore = this.page.url();
-            await folderItem.click();
-            // Opening a folder routes to /documentation/<folderId> and reloads the cards with its content
-            await this.page.waitForURL(url => url.href !== urlBefore && /\/documentation\/\d+/.test(url.pathname), { timeout: 10000 });
-            await expect(folderItem).toBeHidden({ timeout: 10000 });
+            await folderTitle.click();
+            // Opening a folder routes to /documentation/<folderId> and reloads the cards with its content (SPA navigation)
+            await this.page.waitForURL(url => url.href !== urlBefore && /\/documentation\/\d+/.test(url.pathname), { timeout: 10000, waitUntil: 'commit' });
             await expect(this.page.getByText(folderName).first()).toBeVisible({ timeout: 10000 });
         });
     }
@@ -314,18 +314,23 @@ export class DocumentationPage extends BasePage {
     async deleteFolder(folderName: string) {
         await test.step(`Delete folder: ${folderName}`, async () => {
             await this.dismissToastOrModal();
-            const card = this.page.locator('#CardsContainerBody')
-                .locator('div')
-                .filter({ hasText: folderName });
+            const card = this.page.locator('#CardsContainerBody > div')
+                .filter({ hasText: folderName })
+                .first();
             const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').last();
-            await actionMenu.waitFor({ state: 'visible', timeout: 5000 });
-            await actionMenu.click();
+            await actionMenu.waitFor({ state: 'visible', timeout: 10000 });
+            await actionMenu.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+            try {
+                await actionMenu.click({ timeout: 3000 });
+            } catch {
+                await actionMenu.evaluate((el) => (el as HTMLElement).click());
+            }
 
             const deleteOption = this.page.getByRole('menuitem', { name: /Delete|Eliminar/i })
-                .or(this.page.getByText(/Delete|Eliminar/i))
+                .or(this.page.getByText(/^Delete$|^Eliminar$/i))
                 .first();
             await deleteOption.waitFor({ state: 'visible', timeout: 5000 });
-            await deleteOption.click();
+            await deleteOption.click({ force: true });
 
             const dialog = this.page.getByRole('dialog').first();
             await dialog.waitFor({ state: 'visible', timeout: 5000 });

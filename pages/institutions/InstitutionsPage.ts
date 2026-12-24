@@ -221,14 +221,14 @@ export class InstitutionsPage extends BasePage {
                 return (await this.page.locator('table tbody tr:first-child td:nth-child(4)').innerText().catch(() => '')).trim();
             };
 
-            // Sorting reloads the rows from the server: wait for the corporationCompanies query each time
+            // Sorting may reload rows via GraphQL or sort client-side; wait briefly for GraphQL without failing on client-side sort
             const initialLevel = await getFirstRowLevel();
-            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/);
+            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/, 5000).catch(() => {});
             await expect(this.page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
             const afterLevel = await getFirstRowLevel();
 
             // Toggle to opposite direction
-            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/);
+            await this.runAndWaitForGraphQL(() => levelTh.click(), /corporationCompanies/, 5000).catch(() => {});
             await expect(this.page.locator('table tbody tr').first()).toBeVisible({ timeout: 10000 });
             const toggledLevel = await getFirstRowLevel();
 

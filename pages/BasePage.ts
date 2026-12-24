@@ -27,9 +27,11 @@ export class BasePage {
         this.documentationButton = page.locator('a[href*="/documentation"]').or(page.locator('#documentation-link')).first();
         this.usersButton = page.locator('a[href*="/users"]').or(page.getByRole('button', { name: /Users|Usuarios/i })).first();
         this.governmentIcon = page.locator('.ri-government-line, [class*="government"]').first();
-        this.qaDevMenuItem = page.getByRole('menuitem', { name: /company-logo QA DEV|QA DEV|Grupo Castelar/i })
-            .or(page.locator('[role="menuitem"]').filter({ hasText: /QA DEV|Grupo Castelar/i }))
-            .or(page.getByText(/QA DEV|Grupo Castelar/i))
+        this.qaDevMenuItem = page.locator('.MuiPopover-root, [role="menu"]')
+            .filter({ visible: true })
+            .locator('[role="menuitem"]')
+            .filter({ hasText: /QA DEV|Grupo Castelar/i })
+            .or(page.getByRole('menuitem', { name: /company-logo QA DEV|QA DEV|Grupo Castelar/i }).filter({ visible: true }))
             .first();
     }
 
@@ -68,6 +70,7 @@ export class BasePage {
             await this.dismissToastOrModal();
             const isMenuOpen = await this.qaDevMenuItem.isVisible({ timeout: 500 }).catch(() => false);
             if (!isMenuOpen) {
+                await this.governmentIcon.waitFor({ state: 'visible', timeout: 10000 });
                 await this.governmentIcon.click();
             }
             await this.qaDevMenuItem.waitFor({ state: 'visible', timeout: 10000 });
@@ -82,7 +85,7 @@ export class BasePage {
         await test.step('Navigate to Institutions page', async () => {
             await this.institutionsButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.institutionsButton.click();
-            await this.page.waitForURL(/\/(companies|entities)/i, { timeout: 10000 }).catch(() => {});
+            await this.page.waitForURL(/\/(companies|entities)/i, { timeout: 10000, waitUntil: 'commit' }).catch(() => {});
             await this.table.waitForReady(10000);
         });
     }
@@ -98,7 +101,7 @@ export class BasePage {
         await test.step('Navigate to Procedures page', async () => {
             await this.proceduresButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.proceduresButton.click();
-            await this.page.waitForURL(/\/procedures/i, { timeout: 10000 }).catch(() => {});
+            await this.page.waitForURL(/\/procedures/i, { timeout: 10000, waitUntil: 'commit' }).catch(() => {});
         });
     }
 
@@ -113,7 +116,7 @@ export class BasePage {
         await test.step('Navigate to Users page', async () => {
             await this.usersButton.waitFor({ state: 'visible', timeout: 10000 });
             await this.usersButton.click();
-            await this.page.waitForURL(/\/users/i, { timeout: 10000 }).catch(() => {});
+            await this.page.waitForURL(/\/users/i, { timeout: 10000, waitUntil: 'commit' }).catch(() => {});
         });
     }
 

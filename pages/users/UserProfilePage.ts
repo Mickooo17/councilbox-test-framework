@@ -33,7 +33,7 @@ export class UserProfilePage extends BasePage {
             await this.userSettingsMenuItem.waitFor({ state: 'visible', timeout: 10000 });
             await this.userSettingsMenuItem.click();
 
-            await this.page.waitForURL(/\/user\/\d+/i, { timeout: 20000 });
+            await this.page.waitForURL(/\/user\/\d+/i, { timeout: 20000, waitUntil: 'commit' });
 
             await this.optionsTab.waitFor({ state: 'visible', timeout: 10000 });
             await this.optionsTab.click();
@@ -104,7 +104,7 @@ export class UserProfilePage extends BasePage {
             await this.userSettingsMenuItem.waitFor({ state: 'visible', timeout: 10000 });
             await this.userSettingsMenuItem.click();
 
-            await this.page.waitForURL(/\/user\/\d+/i, { timeout: 20000 });
+            await this.page.waitForURL(/\/user\/\d+/i, { timeout: 20000, waitUntil: 'commit' });
             await this.dismissModal();
         });
     }
@@ -161,15 +161,21 @@ export class UserProfilePage extends BasePage {
         });
     }
 
+    private getTelephoneInput(): Locator {
+        // The phone field may contain a country dial code input (e.g., "387") before the actual number input.
+        // Prefer the dedicated phone number input (last textbox in the phone container or input[type="tel"]).
+        return this.page.locator('input#phone, input[name="phone"], input[name*="telephone" i], input[type="tel"]')
+            .or(this.page.getByRole('textbox', { name: /Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i }))
+            .or(this.page.getByLabel(/Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i))
+            .last();
+    }
+
     /**
      * Reads current telephone in user profile (OVAC-5765).
      */
     async getTelephone(): Promise<string> {
         return await test.step('Get user profile Telephone', async () => {
-            const phoneInput = this.page.getByRole('textbox', { name: /Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i })
-                .or(this.page.getByLabel(/Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i))
-                .or(this.page.locator('input[type="tel"], input#phone, input[name*="phone" i]'))
-                .first();
+            const phoneInput = this.getTelephoneInput();
             await phoneInput.waitFor({ state: 'visible', timeout: 10000 });
             return await phoneInput.inputValue();
         });
@@ -180,10 +186,7 @@ export class UserProfilePage extends BasePage {
      */
     async editTelephone(phone: string) {
         await test.step(`Edit user profile Telephone to: ${phone}`, async () => {
-            const phoneInput = this.page.getByRole('textbox', { name: /Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i })
-                .or(this.page.getByLabel(/Telephone|Teléfono|Telèfon|Telefono|Telefonoa|Phone/i))
-                .or(this.page.locator('input[type="tel"], input#phone, input[name*="phone" i]'))
-                .first();
+            const phoneInput = this.getTelephoneInput();
             await phoneInput.waitFor({ state: 'visible', timeout: 10000 });
             await phoneInput.fill(phone);
         });

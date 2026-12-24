@@ -5,11 +5,11 @@ import { resolveCompanyUrl, resolveOriginUrl } from '../utils/UrlHelper';
 
 export interface CanceledAppointmentDetailsExpected {
   status?: string;
-  canceledBy?: string;
+  canceledBy?: string | RegExp;
   date?: string;
   reason?: string;
   observations?: string;
-  participantName?: string;
+  participantName?: string | RegExp;
 }
 
 export class AppointmentsPage extends BasePage {
@@ -1359,8 +1359,8 @@ export class AppointmentsPage extends BasePage {
       const modal = this.page.locator('.MuiDialog-root, [role="dialog"]').first();
       await expect(modal).toBeVisible({ timeout: 10000 });
 
-      // Click on the first folder inside the modal
-      const folder = modal.getByText(/Documentación del participante|Interna/i).first();
+      // Click on the first folder inside the modal (supports both English and Spanish UI)
+      const folder = modal.getByText(/Documentación del participante|Participant documentation|Other documentation|Otra documentación|Interna|Internal|^Other$/i).first();
       await folder.waitFor({ state: 'visible', timeout: 10000 });
       await folder.click();
       await this.page.waitForTimeout(1500);

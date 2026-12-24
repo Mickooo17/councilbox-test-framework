@@ -606,17 +606,22 @@ export class UsersPage extends BasePage {
     /**
      * Clicks on a user row in the table to open user details (XR-2967, XR-2999, XR-3000, XR-3001).
      */
-    async clickUserRow(userName: string) {
+    async clickUserRow(userName: string | RegExp) {
         await test.step(`Click on user row: "${userName}"`, async () => {
+            const searchQuery = typeof userName === 'string'
+                ? userName
+                : userName.source
+                    .replace(/\\s\+/g, ' ')
+                    .replace(/\[([^\]]+)\]/g, (_, chars: string) => chars[0] || '');
             let row = this.page.locator('table tbody tr').filter({ hasText: userName }).first();
             if (!await row.isVisible({ timeout: 2000 }).catch(() => false)) {
-                await this.searchUser(userName);
+                await this.searchUser(searchQuery.trim());
                 row = this.page.locator('table tbody tr').filter({ hasText: userName }).first();
             }
             await row.waitFor({ state: 'visible', timeout: 10000 });
             const cell = row.locator('td:first-child');
             await cell.click();
-            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
+            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000, waitUntil: 'commit' });
         });
     }
 
@@ -631,7 +636,7 @@ export class UsersPage extends BasePage {
                 .first();
             await appointmentsTab.waitFor({ state: 'visible', timeout: 10000 });
             await appointmentsTab.click();
-            await this.page.waitForURL(/\/appointments/i, { timeout: 10000 });
+            await this.page.waitForURL(/\/appointments/i, { timeout: 10000, waitUntil: 'commit' });
         });
     }
 
@@ -738,7 +743,7 @@ export class UsersPage extends BasePage {
             await row.waitFor({ state: 'visible', timeout: 10000 });
             const cell = row.locator('td:first-child');
             await cell.click();
-            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
+            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000, waitUntil: 'commit' });
         });
     }
 
@@ -781,10 +786,16 @@ export class UsersPage extends BasePage {
      */
     async clickProcessesTabOnUserDetails() {
         await test.step('Click Processes tab on user details', async () => {
+            await this.dismissModal();
             const processTab = this.page.locator('[role="tab"]').filter({ hasText: /^PROCESSES$|^PROCESS$|^PROCESOS$/i }).first();
             await processTab.waitFor({ state: 'visible', timeout: 10000 });
             await processTab.click();
-            await this.page.waitForURL(/\/managements/i, { timeout: 10000 });
+            // Retry click once if React tab handler wasn't hydrated yet on SPA transition
+            if (await processTab.getAttribute('aria-selected') !== 'true') {
+                await this.page.waitForTimeout(500);
+                await processTab.click({ force: true });
+            }
+            await this.page.waitForURL(/\/(managements|processes)/i, { timeout: 10000, waitUntil: 'commit' });
         });
     }
 

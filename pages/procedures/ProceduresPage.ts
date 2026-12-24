@@ -616,11 +616,12 @@ export class ProceduresPage extends BasePage {
             const docElement = this.page.getByText(docName).first();
             await docElement.waitFor({ state: 'visible', timeout: 10000 });
 
-            // Click 3-dots dropdown menu button for the document
-            const threeDotsButton = docElement.locator('..').locator('button, [role="button"]')
+            // Click 3-dots dropdown menu button for the document (semantic row/container fallbacks)
+            const threeDotsButton = this.page.getByRole('row', { name: docName }).locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line), button, [role="button"]')
+                .or(docElement.locator('xpath=ancestor::*[.//button][1]').locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line), .cbx-dropdown-container button, button'))
                 .or(this.page.locator('div[style*="height: 44px"]').filter({ has: docElement }).locator('.cbx-dropdown-container button, button:has(.ri-more-2-fill), button'))
                 .first();
-            await threeDotsButton.waitFor({ state: 'visible', timeout: 5000 });
+            await threeDotsButton.waitFor({ state: 'visible', timeout: 10000 });
             await threeDotsButton.click({ force: true });
             await this.page.waitForTimeout(500);
 

@@ -550,7 +550,7 @@ f.test.describe('Users - Details Page Tests', () => {
     });
 
     f.test('On the user page, the appointments tab with appointments is displayed @XR-2967 @regression', async ({ usersPage }) => {
-        await usersPage.clickUserRow('Ammar Mičijević');
+        await usersPage.clickUserRow(/Ammar\s+Mi[cč]ijevi[cć]/i);
         await usersPage.clickAppointmentsTabOnUserDetails();
         await usersPage.verifyUserAppointmentsTableDisplayed();
     });
