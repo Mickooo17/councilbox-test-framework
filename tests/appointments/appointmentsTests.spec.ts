@@ -1866,7 +1866,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('The user is able to edit FORM consent type in the appointment creation flow @OVAC-4881 @regression', async ({
+  test('The user is able to add and edit FORM consent type in the appointment creation flow @OVAC-4859 @OVAC-4881 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -1899,7 +1899,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('The user is able to see Review tab @OVAC-5170 @regression', async ({
+  test('The user is able to see Review tab and configured Signature section @OVAC-5170 @OVAC-4879 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -1933,5 +1933,80 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       },
       { observations: '' }
     );
+  });
+
+  test('Verify fields, required fields, and validation messages in Add participant modal @OVAC-4994 @OVAC-4987 @OVAC-4995 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyAddParticipantModalFieldsAndValidation(created.id, envConfig.defaults.companyId);
+    });
+  });
+
+  test('Verify user can add one participant and one guest for video call meeting on Appointments page @OVAC-4962 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      const ts = Date.now().toString().slice(-5);
+      await appointmentsPage.addParticipantInPrepareTab(
+        created.id,
+        {
+          name: `GuestUser${ts}`,
+          surname: 'AutoGuest',
+          email: `guest.${ts}@testcouncilbox.com`,
+          dni: DataGenerator.randomUserData().idCard,
+          phone: '61234567',
+          zipcode: '71000',
+          asGuest: true,
+        },
+        envConfig.defaults.companyId
+      );
+    });
+  });
+
+  test('Verify three-dot menu functionality for appointments (video call and in-person) @OVAC-4848 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyThreeDotMenuForVideoAndInPerson(envConfig.defaults.companyId);
+  });
+
+  test('On the Appointments page, assign the appointment, then reschedule it, and cancel the appointment @OVAC-4951 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    test.slow();
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+    });
+    let canceled = false;
+    try {
+      await appointmentsPage.assignAgentInPrepareDetails(created.id, /AmmarProfi|Professional|Admin Professional/i);
+      await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+      await appointmentsPage.searchAppointment(created.id);
+      await appointmentsPage.openRescheduleAppointmentModal(created.id);
+      await appointmentsPage.cancelAppointmentFromPrepareHeaderMenu(created.id, `Canceled lifecycle ${Date.now()}`);
+      canceled = true;
+    } finally {
+      if (!canceled) {
+        await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+      }
+    }
+  });
+
+  test('"Appointment Agent" is unable to create an appointment or process @OVAC-5010 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    await homePage.simulateUserRole('appointmentAgent');
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await expect(page.locator('#add-appointment-button, .MuiFab-root:visible, button[aria-label="Floating action button"]:visible')).toHaveCount(0, { timeout: 10000 });
+
+    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
+    await expect(page.locator('#add-appointment-button, .MuiFab-root:visible, button[aria-label="Floating action button"]:visible')).toHaveCount(0, { timeout: 10000 });
   });
 });

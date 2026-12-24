@@ -1549,21 +1549,27 @@ export class AppointmentsPage extends BasePage {
    */
   async addParticipantInPrepareTab(
     appointmentId: number | string,
-    participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string },
+    participant: { name: string; surname: string; email: string; dni?: string; phone?: string; zipcode?: string; asGuest?: boolean },
     companyId: number = envConfig.defaults.companyId
   ) {
-    await test.step(`Add participant "${participant.name} ${participant.surname}" on Prepare Participants tab`, async () => {
+    await test.step(`Add ${participant.asGuest ? 'guest' : 'participant'} "${participant.name} ${participant.surname}" on Prepare Participants tab`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addBtn = this.page.locator('#council-add-participant-button').or(
         this.page.getByRole('button', { name: /Add participant|Añadir participante/i })
-      ).first();
+      ).or(this.page.locator('.MuiFab-root, button:has(.ri-add-line)')).first();
       await addBtn.waitFor({ state: 'visible', timeout: 10000 });
       await addBtn.click();
 
       const modal = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
       await expect(modal).toBeVisible({ timeout: 10000 });
+
+      if (participant.asGuest) {
+        const guestOpt = modal.getByText(/Acts as a guest|Actúa como invitado/i).first();
+        await guestOpt.waitFor({ state: 'visible', timeout: 5000 });
+        await guestOpt.click();
+      }
 
       const dniInput = modal.getByRole('combobox', { name: /Identification No\.|Número de identificación/i })
         .or(modal.getByRole('textbox', { name: /Identification No\.|Número de identificación/i }))
@@ -3151,11 +3157,16 @@ export class AppointmentsPage extends BasePage {
       const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
       await addFab.waitFor({ state: 'visible', timeout: 10000 });
       await addFab.click();
+      await this.page.waitForTimeout(500);
 
-      const typePicker = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      const typePicker = this.page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible, .MuiDrawer-paper:visible').last();
+      await expect(typePicker).toBeVisible({ timeout: 10000 });
       const formOption = typePicker.getByText(/Create a form with fields|Crear un formulario/i).first();
       await formOption.waitFor({ state: 'visible', timeout: 10000 });
-      await formOption.click();
+      await formOption.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
 
       const editorDrawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-paper:visible').last();
       const titleInput = editorDrawer.locator('#agenda-editor-title-input')
@@ -3381,6 +3392,78 @@ export class AppointmentsPage extends BasePage {
       const supportJson = await supportRes.json();
       expect(supportJson?.data?.sendSupportEmailAdmin?.success, 'Expected sendSupportEmailAdmin success=true').toBe(true);
       await expect(dialog).toBeHidden({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies Add Participant modal fields, required indicators, and empty-submit validation messages (OVAC-4994, OVAC-4987, OVAC-4995).
+   */
+  async verifyAddParticipantModalFieldsAndValidation(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Add Participant modal fields, required markers, and validation for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('#council-add-participant-button')
+        .or(this.page.getByRole('button', { name: /Add participant|Añadir participante/i }))
+        .or(this.page.locator('.MuiFab-root, button:has(.ri-add-line)'))
+        .first();
+      await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addBtn.click();
+
+      const modal = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(modal).toBeVisible({ timeout: 10000 });
+
+      // OVAC-4994: Verify all expected fields exist in Add Participant modal
+      await expect(modal.getByText(/Identification|Identificación/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(modal.getByText(/Identification No\.|Número de identificación|TIN|DNI/i).first()).toBeVisible({ timeout: 5000 });
+      await expect(modal.locator('#participant-name')).toBeVisible({ timeout: 5000 });
+      await expect(modal.locator('#participant-surname')).toBeVisible({ timeout: 5000 });
+      await expect(modal.locator('#participant-email')).toBeVisible({ timeout: 5000 });
+      await expect(modal.locator('#participant-phone')).toBeVisible({ timeout: 5000 });
+      await expect(modal.getByText(/Telephone code|Prefijo/i).first()).toBeVisible({ timeout: 5000 });
+
+      // OVAC-4987 & OVAC-4995: Submit empty form and verify required validation errors keep modal open
+      const saveBtn = modal.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(modal).toBeVisible({ timeout: 5000 });
+      const requiredAlerts = modal.getByRole('alert').filter({ hasText: /required|requerido|obligatorio/i });
+      await expect(requiredAlerts.first()).toBeVisible({ timeout: 5000 });
+      expect(await requiredAlerts.count(), 'Expected required-field validation errors after submitting empty Add Participant modal').toBeGreaterThanOrEqual(5);
+
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies 3-dots actions menu works on both Video-appointments and In-person appointments tabs (OVAC-4848).
+   */
+  async verifyThreeDotMenuForVideoAndInPerson(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify 3-dots actions menu on Video-appointments and In-person appointments tabs', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+
+      // 1. Video-appointments tab 3-dots menu
+      const videoRow = this.tableRows.first();
+      await videoRow.waitFor({ state: 'visible', timeout: 15000 });
+      const videoMenuBtn = videoRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await videoMenuBtn.click();
+      const videoPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+      await expect(videoPopover).toBeVisible({ timeout: 5000 });
+      await expect(videoPopover).toContainText(/Documents|Documentos|Reschedule|Reagendar|Cancel|Cancelar|Review|Details/i);
+      await this.page.keyboard.press('Escape');
+      await expect(videoPopover).toBeHidden({ timeout: 5000 }).catch(() => {});
+
+      // 2. Switch to In-person appointments tab and verify 3-dots menu
+      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
+      await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
+      await inPersonTab.click();
+      const ipRow = this.tableRows.first();
+      await ipRow.waitFor({ state: 'visible', timeout: 15000 });
+      const ipMenuBtn = ipRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await ipMenuBtn.click();
+      const ipPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+      await expect(ipPopover).toBeVisible({ timeout: 5000 });
+      await expect(ipPopover).toContainText(/Documents|Documentos|Reschedule|Reagendar|Cancel|Cancelar|Review|Details/i);
+      await this.page.keyboard.press('Escape');
     });
   }
 }
