@@ -51,3 +51,7 @@ ai-triage/
 # Local one-off reports and analyses (kept on disk, not in git)
 /report.json
 /*.pdf
+
+all-blob-reports/
+playwright-merged.json
+dashboard-report/

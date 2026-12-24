@@ -9,13 +9,35 @@ export function serializeForHTML(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-export async function embedAttachments(report, { baseDir = process.cwd(), maxAttachmentBytes = 5 * 1024 * 1024, maxTotalAttachmentBytes = 30 * 1024 * 1024 } = {}) {
+export async function embedAttachments(
+  report,
+  {
+    baseDir = process.cwd(),
+    maxAttachmentBytes = 5 * 1024 * 1024,
+    maxTotalAttachmentBytes = 30 * 1024 * 1024,
+    skipContentTypes = [],
+  } = {}
+) {
   let embedded = 0, unavailable = 0, embeddedBytes = 0;
-  // Preserve screenshots before filling the budget with recordings or traces.
+  // Preserve screenshots and text logs before recordings or traces.
   const attachments = report.tests.flatMap(t => t.attempts.flatMap(a => a.attachments || []));
   const priority = a => /^image\//.test(a.contentType) ? 0 : /^text\//.test(a.contentType) ? 1 : /^video\//.test(a.contentType) ? 3 : 2;
   attachments.sort((a, b) => priority(a) - priority(b));
+
+  const isSkippedType = ct => {
+    const type = String(ct || '').toLowerCase();
+    return skipContentTypes.some(prefix => type.startsWith(prefix.toLowerCase()));
+  };
+
   for (const attachment of attachments) {
+    if (isSkippedType(attachment.contentType)) {
+      delete attachment.data;
+      delete attachment.body;
+      attachment.unavailable = 'Skipped in lightweight HTML report (available in CI blob-report artifact)';
+      unavailable++;
+      continue;
+    }
+
     if (attachment.data) {
       const size = Buffer.byteLength(attachment.data.split(',')[1] || '', 'base64');
       if (size <= maxAttachmentBytes && embeddedBytes + size <= maxTotalAttachmentBytes) {
@@ -54,8 +76,15 @@ export async function writeReport(report, outputFile, { historyFile, historyLimi
   if (historyFile) {
     let history = [];
     try { const previous = JSON.parse(await readFile(historyFile, 'utf8')); if (Array.isArray(previous)) history = previous; } catch { /* First run. */ }
-    const entry = { startTime: report.startTime, duration: report.duration, ...summary(report.tests), errors: report.errors?.length || 0 };
-    report.history = [...history.filter(h => h.startTime !== entry.startTime), entry].slice(-historyLimit);
+    const entry = {
+      ...(report.meta?.buildNumber ? { buildNumber: String(report.meta.buildNumber) } : {}),
+      startTime: report.startTime,
+      duration: report.duration,
+      ...summary(report.tests),
+      errors: report.errors?.length || 0,
+    };
+    const isSame = h => (entry.buildNumber && h.buildNumber === entry.buildNumber) || h.startTime === entry.startTime;
+    report.history = [...history.filter(h => !isSame(h)), entry].slice(-historyLimit);
   }
   const [template, css, app, data, theme] = await Promise.all(['template.html', 'styles.css', 'app.js', 'data.mjs', 'theme.js'].map(file => readFile(path.join(here, file), 'utf8')));
   const html = template.replace('/* INLINE_STYLES */', () => css)

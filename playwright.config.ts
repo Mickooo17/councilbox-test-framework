@@ -92,7 +92,6 @@ export default defineConfig({
   reporter: [
     ['line'],
     ['junit', { outputFile: 'junit-results/results.xml' }],
-    ['allure-playwright'],
     ['./trace-dashboard/reporter.mjs', { outputFile: 'dashboard-report.html', title: 'Councilbox' }]
   ],
   use: {

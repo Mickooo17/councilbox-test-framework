@@ -5,7 +5,6 @@ import { fromPlaywright, normalizeSteps, parseJSON, stripAnsi, validateReport } 
 import { embedAttachments, writeReport } from '../src/build.mjs';
 
 export async function fromAllure(directory, { title = 'Councilbox' } = {}) {
-  // Use a generated Allure report to preserve its run boundaries and retry grouping.
   const summary = JSON.parse(await readFile(path.join(directory, 'widgets/summary.json'), 'utf8'));
   const cases = path.join(directory, 'data/test-cases');
   const files = (await readdir(cases)).filter(f => f.endsWith('.json'));
@@ -53,17 +52,48 @@ export async function generate(input, output, options = {}) {
     const raw = parseJSON(await readFile(source, 'utf8'));
     data = raw.schemaVersion === 1 ? validateReport(raw) : fromPlaywright(raw, options);
   }
-  await embedAttachments(data, { baseDir: options.baseDir || path.dirname(source) });
-  return writeReport(data, output, { historyFile: options.historyFile });
+  if (options.title) data.title = options.title;
+  if (options.meta) data.meta = { ...(data.meta || {}), ...options.meta };
+  if (options.triageFile) {
+    try {
+      const triageRaw = JSON.parse(await readFile(path.resolve(options.triageFile), 'utf8'));
+      if (triageRaw && typeof triageRaw === 'object') data.triage = triageRaw;
+    } catch { /* Triage file optional */ }
+  }
+  await embedAttachments(data, {
+    baseDir: options.baseDir || path.dirname(source),
+    maxAttachmentBytes: options.maxAttachmentBytes,
+    maxTotalAttachmentBytes: options.maxTotalAttachmentBytes,
+    skipContentTypes: options.skipContentTypes || [],
+  });
+  return writeReport(data, output, { historyFile: options.historyFile, historyLimit: options.historyLimit || 30 });
+}
+
+function parseCliArgs(argv) {
+  const positional = [];
+  const opts = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--triage' && argv[i + 1]) opts.triageFile = argv[++i];
+    else if (arg === '--history' && argv[i + 1]) opts.historyFile = argv[++i];
+    else if (arg === '--build' && argv[i + 1]) { opts.meta = { ...(opts.meta || {}), buildNumber: argv[++i] }; }
+    else if (arg === '--branch' && argv[i + 1]) { opts.meta = { ...(opts.meta || {}), branch: argv[++i] }; }
+    else if (arg === '--env' && argv[i + 1]) { opts.meta = { ...(opts.meta || {}), environment: argv[++i] }; }
+    else if (arg === '--run-url' && argv[i + 1]) { opts.meta = { ...(opts.meta || {}), githubRunUrl: argv[++i] }; }
+    else if (arg === '--skip-videos') opts.skipContentTypes = ['video/', 'application/zip'];
+    else positional.push(arg);
+  }
+  return { positional, opts };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const [input, output = 'dashboard-report.html', title = 'Councilbox'] = process.argv.slice(2);
+  const { positional, opts } = parseCliArgs(process.argv.slice(2));
+  const [input, output = 'dashboard-report.html', title = 'Councilbox'] = positional;
   if (!input) {
-    console.log('Usage: node scripts/generate.mjs <allure-report-directory | playwright.json> [output.html] [title]');
+    console.log('Usage: node scripts/generate.mjs <playwright-merged.json | allure-report> [output.html] [title] [--triage ai-triage/triage.json] [--history history.json] [--skip-videos]');
     process.exitCode = 1;
   } else {
-    try { console.log(`Trace dashboard: ${await generate(input, output, { title })}`); }
+    try { console.log(`Trace dashboard: ${await generate(input, output, { title, ...opts })}`); }
     catch (error) { console.error(`Could not generate dashboard: ${error.message}`); process.exitCode = 1; }
   }
 }

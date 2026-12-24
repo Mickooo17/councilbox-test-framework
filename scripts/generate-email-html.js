@@ -38,7 +38,7 @@ function buildTriageHtml(triage) {
   }).join('');
 
   const moreHtml = triage.remainingCount > 0
-    ? `<div style="font-size:11px; color:#6b7280; margin-top:10px;">+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the AI Triage artifact or Allure Report for full details.</div>`
+    ? `<div style="font-size:11px; color:#6b7280; margin-top:10px;">+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the QA Dashboard for full details.</div>`
     : '';
 
   return `
@@ -130,7 +130,7 @@ function generateEmailHtml() {
     const issues = [];
     if (failed > 0) issues.push(`${failed} failed`);
     if (broken > 0) issues.push(`${broken} broken`);
-    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check Allure Report for full failure trace.`;
+    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check QA Dashboard for full failure trace and AI triage.`;
     bannerBg = '#fef2f2';
     bannerColor = '#991b1b';
   }
@@ -286,7 +286,7 @@ ${triageHtml}
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td align="center" style="padding-right:8px;" width="50%">
-                    <a href="${reportUrl}" style="display:block; background-color:#4338ca; color:#ffffff; font-size:13px; font-weight:700; text-decoration:none; padding:12px 0; border-radius:8px; text-align:center;">📊 View Allure Report</a>
+                    <a href="${reportUrl}" style="display:block; background-color:#4338ca; color:#ffffff; font-size:13px; font-weight:700; text-decoration:none; padding:12px 0; border-radius:8px; text-align:center;">📊 View QA Dashboard</a>
                   </td>
                   <td align="center" style="padding-left:8px;" width="50%">
                     <a href="${githubRunUrl}" style="display:block; background-color:#ffffff; color:#374151; font-size:13px; font-weight:700; text-decoration:none; padding:12px 0; border-radius:8px; text-align:center; border:1px solid #e5e7eb;">🐙 GitHub Actions</a>

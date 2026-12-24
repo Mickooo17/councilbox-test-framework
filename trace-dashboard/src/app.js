@@ -39,6 +39,88 @@
   }
   const isImage = a => /^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(a.contentType || '') && safeData(a);
   const downloadLink = (a, text = 'Download') => safeData(a) ? `<a class="button" href="${esc(safeData(a))}" download="${esc(a.name || 'attachment')}">${icon('down')}${text}</a>` : `<small>${esc(a.unavailable || 'Attachment unavailable in this file')}</small>`;
+  const JIRA_BASE = 'https://councilbox.atlassian.net/browse/';
+  const TRIAGE_CAT_LABELS = {
+    PRODUCT_BUG: '🐞 Product bug',
+    LOCATOR_CHANGE: '🎯 UI / locator change',
+    FLAKY_TIMING: '⏱️ Flaky / timing',
+    TEST_DATA: '🧪 Test data',
+    ENVIRONMENT: '🌐 Environment / network',
+    TEST_CODE_BUG: '🧩 Test code bug',
+    UNKNOWN: '❓ Unknown',
+  };
+  function extractJiraIds(test) {
+    const raw = [test.title || '', ...(test.tags || [])].join(' ');
+    const matches = raw.match(/\b(?:OVAC|XR)-\d+\b/gi) || [];
+    return [...new Set(matches.map(m => m.toUpperCase()))];
+  }
+  function jiraBadges(test) {
+    const ids = extractJiraIds(test);
+    if (!ids.length) return '';
+    return `<span class="jira-list">${ids.map(id => `<a class="jira-badge" href="${JIRA_BASE}${esc(id)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(id)} in Jira">${esc(id)}</a>`).join('')}</span>`;
+  }
+  function findTestIndexForTriage(entry) {
+    if (entry && typeof entry === 'object' && entry.testId) {
+      const idx = report.tests.findIndex(t => t.id === entry.testId);
+      if (idx >= 0) return idx;
+    }
+    const loc = typeof entry === 'string' ? entry : (entry?.location || entry?.name || '');
+    if (!loc) return -1;
+    let idx = report.tests.findIndex(t => loc.includes(t.title) && (!t.file || loc.includes(t.file)));
+    if (idx < 0) idx = report.tests.findIndex(t => loc.includes(t.title));
+    return idx;
+  }
+  function renderTriage(maxCauses = 0) {
+    const triage = report.triage;
+    if (!triage || !triage.failures || !Array.isArray(triage.rootCauses) || !triage.rootCauses.length) return '';
+    const byGroup = Object.fromEntries((triage.groups || []).map(g => [g.groupId, g.tests || []]));
+    const causes = triage.rootCauses.map(rc => {
+      const tests = (rc.groupIds || []).flatMap(id => byGroup[id] || []);
+      return { ...rc, tests };
+    }).sort((a, b) => b.tests.length - a.tests.length);
+
+    const catCounts = {};
+    for (const rc of causes) {
+      catCounts[rc.category || 'UNKNOWN'] = (catCounts[rc.category || 'UNKNOWN'] || 0) + rc.tests.length;
+    }
+    const shown = maxCauses > 0 ? causes.slice(0, maxCauses) : causes;
+    const modeLabel = triage.model ? `AI · ${triage.model}` : 'Heuristic';
+
+    return `<section class="panel triage-panel" aria-label="AI Failure Triage">
+      <div class="triage-header">
+        <div>
+          <h2>🤖 AI Failure Triage <span class="list-count">${triage.failures} → ${causes.length} root cause${causes.length === 1 ? '' : 's'}</span></h2>
+          ${triage.summary ? `<p class="triage-summary">${esc(triage.summary)}</p>` : ''}
+        </div>
+        <span class="triage-mode">${esc(modeLabel)}</span>
+      </div>
+      <div class="triage-cats">${Object.entries(catCounts).sort((a, b) => b[1] - a[1]).map(([cat, n]) => `<span class="triage-cat cat-${esc(cat.toLowerCase())}">${esc(TRIAGE_CAT_LABELS[cat] || cat)} <strong>${n}</strong></span>`).join('')}</div>
+      <div class="triage-list">${shown.map((rc, idx) => {
+        const conf = typeof rc.confidence === 'number' ? `${Math.round(rc.confidence * 100)}% confidence` : '';
+        const cat = rc.category || 'UNKNOWN';
+        return `<article class="triage-card">
+          <div class="triage-card-top">
+            <div class="triage-card-title"><strong>${idx + 1}. ${esc(rc.title)}</strong></div>
+            <div class="triage-card-meta">
+              <span class="triage-cat cat-${esc(cat.toLowerCase())}">${esc(TRIAGE_CAT_LABELS[cat] || cat)}</span>
+              <span class="triage-count">${rc.tests.length} test${rc.tests.length === 1 ? '' : 's'}</span>
+              ${conf ? `<span class="triage-conf">${esc(conf)}</span>` : ''}
+            </div>
+          </div>
+          ${rc.evidence ? `<p class="triage-evidence"><strong>Evidence:</strong> ${esc(rc.evidence)}</p>` : ''}
+          ${rc.suggestedAction ? `<p class="triage-action"><strong>Next step:</strong> ${esc(rc.suggestedAction)}</p>` : ''}
+          ${rc.tests.length ? `<details class="triage-tests"><summary>Affected tests (${rc.tests.length})</summary><ul>${rc.tests.map(entry => {
+            const labelText = typeof entry === 'string' ? entry : (entry.name || entry.location || 'Test');
+            const testIdx = findTestIndexForTriage(entry);
+            return testIdx >= 0
+              ? `<li><button class="triage-test-link" data-test="${testIdx}">${esc(report.tests[testIdx].title)}</button> ${jiraBadges(report.tests[testIdx])}</li>`
+              : `<li><span>${esc(labelText)}</span></li>`;
+          }).join('')}</ul></details>` : ''}
+        </article>`;
+      }).join('')}</div>
+      ${maxCauses > 0 && causes.length > maxCauses ? `<div class="triage-footer"><button class="button-link" data-nav="failures">View all ${causes.length} root causes in Failures ${icon('arrow')}</button></div>` : ''}
+    </section>`;
+  }
   const views = [
     { id: 'overview', title: 'Run overview', nav: 'Overview', icon: 'grid', description: 'A clear view of your tests. A faster path to the fix.' },
     { id: 'tests', title: 'Test results', nav: 'Test results', icon: 'tests', description: 'Every test, every browser. Find exactly what you need.' },
@@ -72,7 +154,14 @@
     $('page-title').innerHTML = `${esc(current.title)}<span>.</span>`;
     $('page-description').textContent = current.description;
     $('nav').innerHTML = views.map(v => `<button class="nav-item ${state.view === v.id ? 'active' : ''}" data-nav="${v.id}" ${state.view === v.id ? 'aria-current="page"' : ''}>${icon(v.icon)}<span>${v.nav}</span>${v.id === 'failures' && c.failed ? `<span class="nav-count">${c.failed}</span>` : ''}</button>`).join('');
-    $('run-meta').innerHTML = `<span class="run-label">${icon('branch')} Run ${esc(new Date(report.startTime).toISOString().slice(0, 10))}</span><span class="meta-separator"></span><span>${icon('time')}${esc(date(report.startTime))}</span><span class="meta-separator"></span><span>${icon('browser')}${projects().length} project${projects().length === 1 ? '' : 's'}</span><span class="run-state ${attention ? 'failed' : ''}">${attention ? 'Needs attention' : c.total === 0 ? 'No tests' : c.skipped === c.total ? 'All skipped' : 'Completed'}</span>`;
+    const metaParts = [
+      report.meta?.buildNumber ? `<span class="run-label">${icon('branch')} Build #${esc(report.meta.buildNumber)}${report.meta.branch ? ` · ${esc(report.meta.branch)}` : ''}${report.meta.environment ? ` · ${esc(report.meta.environment)}` : ''}</span>` : `<span class="run-label">${icon('branch')} Run ${esc(new Date(report.startTime).toISOString().slice(0, 10))}</span>`,
+      `<span class="meta-separator"></span><span>${icon('time')}${esc(date(report.startTime))}</span>`,
+      `<span class="meta-separator"></span><span>${icon('browser')}${projects().length} project${projects().length === 1 ? '' : 's'}</span>`,
+      report.meta?.githubRunUrl ? `<span class="meta-separator"></span><a class="button-link" href="${esc(report.meta.githubRunUrl)}" target="_blank" rel="noopener noreferrer">GitHub Actions ${icon('arrow')}</a>` : '',
+      `<span class="run-state ${attention ? 'failed' : ''}">${attention ? 'Needs attention' : c.total === 0 ? 'No tests' : c.skipped === c.total ? 'All skipped' : 'Completed'}</span>`,
+    ].filter(Boolean).join('');
+    $('run-meta').innerHTML = metaParts;
     $('footer-source').textContent = `${report.source} · ${report.tests.length} tests · Works offline`;
     const renders = { overview: renderOverview, tests: () => renderTable(false), failures: renderFailures, timeline: renderTimeline, attachments: renderAttachments, history: renderHistory };
     $('view').innerHTML = renders[state.view]();
@@ -111,14 +200,15 @@
     const files = new Set(report.tests.map(t => t.file)), attachments = allAttachments();
     return `<section class="panel snapshot-panel"><div class="panel-heading"><h2>Run snapshot</h2>${icon('tests')}</div><div class="snapshot">${[
       ['Framework', 'Playwright'], ['Result source', report.source], ['Test files', files.size], ['Retries', report.tests.reduce((n, t) => n + retries(t), 0)], ['Attachments', attachments.length],
-    ].map(([k, v]) => `<div class="snapshot-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}</div><p class="snapshot-note">This report is a snapshot of a completed run. Allure continues to work alongside it.</p></section>`;
+    ].map(([k, v]) => `<div class="snapshot-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}</div><p class="snapshot-note">Single-file Councilbox QA report · Generated by Playwright &amp; Trace Dashboard.</p></section>`;
   }
 
   function renderOverview() {
     const c = counts();
     const errors = report.errors?.length ? `<section class="run-errors"><h2>${report.errors.length} run-level error${report.errors.length === 1 ? '' : 's'}</h2>${report.errors.map(e => `<pre>${esc(e)}</pre>`).join('')}</section>` : '';
-    const warning = c.failed ? `<div class="attention"><div class="attention-text">${icon('fail')}<div><strong>${c.failed} test${c.failed === 1 ? '' : 's'} could use a closer look.</strong><p>Open a failed test to inspect the error, steps, and available evidence.</p></div></div><button class="button-link" data-nav="failures">Review failures ${icon('arrow')}</button></div>` : '';
-    return `${renderStats()}<div class="dashboard-grid">${renderHealth()}${renderProjects()}${renderSnapshot()}</div>${errors}${warning}<div class="section-header"><div><h2>Test results <span class="list-count">${c.total}</span></h2><p>The details behind this run.</p></div><button class="button-link" data-nav="tests">View all tests ${icon('arrow')}</button></div>${renderTable(true)}`;
+    const triageSection = renderTriage(5);
+    const warning = !triageSection && c.failed ? `<div class="attention"><div class="attention-text">${icon('fail')}<div><strong>${c.failed} test${c.failed === 1 ? '' : 's'} could use a closer look.</strong><p>Open a failed test to inspect the error, steps, and available evidence.</p></div></div><button class="button-link" data-nav="failures">Review failures ${icon('arrow')}</button></div>` : '';
+    return `${renderStats()}<div class="dashboard-grid">${renderHealth()}${renderProjects()}${renderSnapshot()}</div>${errors}${triageSection}${warning}<div class="section-header"><div><h2>Test results <span class="list-count">${c.total}</span></h2><p>The details behind this run.</p></div><button class="button-link" data-nav="tests">View all tests ${icon('arrow')}</button></div>${renderTable(true)}`;
   }
 
   function filteredTests() {
@@ -142,7 +232,7 @@
     state.page = Math.min(state.page, pages);
     const start = (state.page - 1) * state.pageSize, rows = filtered.slice(start, start + state.pageSize);
     const options = state.view === 'failures' ? ['failed'] : ['all', 'passed', 'failed', 'flaky', 'skipped'];
-    return `<section class="panel table-panel" aria-label="Test results"><div class="table-toolbar"><div class="filter-tabs" role="group" aria-label="Filter by test status">${options.map(s => `<button class="filter-tab ${state.status === s ? 'active' : ''}" data-status="${s}" aria-pressed="${state.status === s}">${s === 'all' ? 'All tests' : label(s)}<small>${s === 'all' ? c.total : c[s]}</small></button>`).join('')}</div><div class="table-actions"><label class="search-wrap">${icon('search')}<input id="test-search" type="search" placeholder="Search tests…" aria-label="Search tests" value="${esc(state.query)}"><kbd>/</kbd></label><select id="project-filter" aria-label="Filter project"><option value="all">All projects</option>${projects().map(p => `<option value="${esc(p)}" ${state.project === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col"><button class="table-sort" data-sort="name">Test name ${state.sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">Status</th><th scope="col">Project</th><th scope="col"><button class="table-sort" data-sort="duration">Duration ${state.sort === 'duration' ? '↓' : '↕'}</button></th><th scope="col">Retries</th><th scope="col"><span class="muted">Detail</span></th></tr></thead><tbody>${rows.map(t => `<tr><td class="test-cell"><button class="test-title" data-test="${t.index}">${esc(t.title)}</button><div class="test-file">${esc(t.file)}${t.line ? `:${t.line}` : ''}</div></td><td>${badge(t.status)}</td><td><span class="browser-label">${icon('browser')}${esc(t.project || 'default')}</span></td><td class="duration">${esc(duration(t.duration))}</td><td class="retry-cell">${retries(t) || '—'}</td><td><button class="row-open" data-test="${t.index}" aria-label="Open ${esc(t.title)}">${icon('chevron')}</button></td></tr>`).join('')}</tbody></table></div>` : empty('No matching tests', state.query || state.status !== 'all' || state.project !== 'all' ? 'Try a different search or clear the filters.' : 'This run did not record any tests.', 'search')}
+    return `<section class="panel table-panel" aria-label="Test results"><div class="table-toolbar"><div class="filter-tabs" role="group" aria-label="Filter by test status">${options.map(s => `<button class="filter-tab ${state.status === s ? 'active' : ''}" data-status="${s}" aria-pressed="${state.status === s}">${s === 'all' ? 'All tests' : label(s)}<small>${s === 'all' ? c.total : c[s]}</small></button>`).join('')}</div><div class="table-actions"><label class="search-wrap">${icon('search')}<input id="test-search" type="search" placeholder="Search tests…" aria-label="Search tests" value="${esc(state.query)}"><kbd>/</kbd></label><select id="project-filter" aria-label="Filter project"><option value="all">All projects</option>${projects().map(p => `<option value="${esc(p)}" ${state.project === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col"><button class="table-sort" data-sort="name">Test name ${state.sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">Status</th><th scope="col">Project</th><th scope="col"><button class="table-sort" data-sort="duration">Duration ${state.sort === 'duration' ? '↓' : '↕'}</button></th><th scope="col">Retries</th><th scope="col"><span class="muted">Detail</span></th></tr></thead><tbody>${rows.map(t => `<tr><td class="test-cell"><button class="test-title" data-test="${t.index}">${esc(t.title)}</button><div class="test-file">${esc(t.file)}${t.line ? `:${t.line}` : ''}${jiraBadges(t)}</div></td><td>${badge(t.status)}</td><td><span class="browser-label">${icon('browser')}${esc(t.project || 'default')}</span></td><td class="duration">${esc(duration(t.duration))}</td><td class="retry-cell">${retries(t) || '—'}</td><td><button class="row-open" data-test="${t.index}" aria-label="Open ${esc(t.title)}">${icon('chevron')}</button></td></tr>`).join('')}</tbody></table></div>` : empty('No matching tests', state.query || state.status !== 'all' || state.project !== 'all' ? 'Try a different search or clear the filters.' : 'This run did not record any tests.', 'search')}
       <div class="table-footer"><span role="status">${filtered.length ? `Showing ${start + 1}–${start + rows.length} of ${filtered.length} tests` : '0 tests'}${filtered.length !== report.tests.length ? ` · ${report.tests.length} in this run` : ''}${hasFilters ? ' <button class="button-link clear-filters" id="clear-filters">Clear filters</button>' : ''}</span><div class="pagination"><button data-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''} aria-label="Previous page">←</button><span>${state.page} / ${pages}</span><button data-page="${state.page + 1}" ${state.page >= pages ? 'disabled' : ''} aria-label="Next page">→</button></div></div></section>`;
   }
 
@@ -153,13 +243,15 @@
   function renderFailures() {
     const failed = report.tests.filter(t => t.status === 'failed');
     if (!failed.length) return `<section class="panel">${empty('A clean run', 'There are no failed tests in this report.')}</section>`;
+    const triageSection = renderTriage(0);
     const groups = new Map();
     for (const test of failed) {
       const text = failureText(test);
       const reason = text.split('\n').map(s => s.trim()).find(s => s && !/^(Error:|at\s)/.test(s)) || 'No error message recorded';
       groups.set(reason, (groups.get(reason) || 0) + 1);
     }
-    return `<div class="section-header"><div><h2>Failure patterns</h2><p>Tests grouped by the first error message.</p></div><span class="muted">${failed.length} failed tests</span></div><div class="failure-groups">${[...groups.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, n]) => `<div class="failure-group"><strong>${n} ${n === 1 ? 'test' : 'tests'}</strong><p>${esc(reason)}</p><small>Open a test below for the complete error</small></div>`).join('')}</div>${renderTable(false)}`;
+    const patternSection = triageSection ? '' : `<div class="section-header"><div><h2>Failure patterns</h2><p>Tests grouped by the first error message.</p></div><span class="muted">${failed.length} failed tests</span></div><div class="failure-groups">${[...groups.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([reason, n]) => `<div class="failure-group"><strong>${n} ${n === 1 ? 'test' : 'tests'}</strong><p>${esc(reason)}</p><small>Open a test below for the complete error</small></div>`).join('')}</div>`;
+    return `${triageSection}${patternSection}${renderTable(false)}`;
   }
 
   function renderTimeline() {
@@ -180,7 +272,7 @@
     const entries = report.history || [];
     if (!entries.length) return `<section class="panel">${empty('Your next run starts the story', 'The Playwright reporter keeps up to 30 run summaries locally. This imported report does not include run history.', 'history')}</section>`;
     const max = Math.max(1, ...entries.map(e => e.total));
-    return `<div class="section-header"><div><h2>Recent runs</h2><p>History captured when this HTML file was generated.</p></div><span class="muted">${entries.length} saved runs</span></div><section class="panel history-panel"><div class="history-bars">${entries.map((e, i) => `<div class="history-column"><span>${e.passRate}%</span><div class="history-bar ${e.failed || e.errors ? 'has-failures' : ''}" style="height:${e.total / max * 110}px" title="${esc(date(e.startTime))}: ${e.passed} passed, ${e.failed} failed"></div><span>#${i + 1}</span></div>`).join('')}</div><div class="table-scroll"><table><thead><tr><th>Date</th><th>Total</th><th>Passed</th><th>Failed</th><th>Flaky</th><th>Skipped</th><th>Run errors</th><th>Pass rate</th><th>Duration</th></tr></thead><tbody>${[...entries].reverse().map(e => `<tr><td>${esc(date(e.startTime))}</td><td>${e.total}</td><td>${e.passed}</td><td>${e.failed}</td><td>${e.flaky}</td><td>${e.skipped}</td><td>${e.errors || 0}</td><td>${e.passRate}%</td><td class="duration">${esc(duration(e.duration))}</td></tr>`).join('')}</tbody></table></div></section>`;
+    return `<div class="section-header"><div><h2>Recent runs</h2><p>History captured across builds.</p></div><span class="muted">${entries.length} saved runs</span></div><section class="panel history-panel"><div class="history-bars">${entries.map((e, i) => `<div class="history-column"><span>${e.passRate}%</span><div class="history-bar ${e.failed || e.errors ? 'has-failures' : ''}" style="height:${e.total / max * 110}px" title="${e.buildNumber ? `Build #${esc(e.buildNumber)} · ` : ''}${esc(date(e.startTime))}: ${e.passed} passed, ${e.failed} failed"></div><span>#${esc(e.buildNumber || (i + 1))}</span></div>`).join('')}</div><div class="table-scroll"><table><thead><tr><th>Build</th><th>Date</th><th>Total</th><th>Passed</th><th>Failed</th><th>Flaky</th><th>Skipped</th><th>Pass rate</th><th>Duration</th></tr></thead><tbody>${[...entries].reverse().map(e => `<tr><td>${e.buildNumber ? `<a class="jira-badge" href="../${esc(e.buildNumber)}/">#${esc(e.buildNumber)}</a>` : '—'}</td><td>${esc(date(e.startTime))}</td><td>${e.total}</td><td>${e.passed}</td><td>${e.failed}</td><td>${e.flaky}</td><td>${e.skipped}</td><td>${e.passRate}%</td><td class="duration">${esc(duration(e.duration))}</td></tr>`).join('')}</tbody></table></div></section>`;
   }
 
   function showTest(index, tab = 'overview', attempt) {
@@ -209,7 +301,7 @@
     } else {
       content = attempt?.stdout || attempt?.stderr ? `${attempt.stdout ? `<section class="detail-section"><h3>Standard output</h3><pre class="code-block output-block">${esc(attempt.stdout)}</pre></section>` : ''}${attempt.stderr ? `<section class="detail-section"><h3>Standard error</h3><pre class="code-block">${esc(attempt.stderr)}</pre></section>` : ''}` : empty('No console output', 'This attempt did not record stdout or stderr.', 'file');
     }
-    $('test-detail').innerHTML = `<header class="detail-header"><div class="detail-top"><span>TEST DETAIL</span><button class="icon-button" id="close-detail" aria-label="Close test details">${icon('close')}</button></div>${badge(test.status)}<h2 id="detail-title">${esc(test.title)}</h2><div class="detail-location">${esc(test.file)}${test.line ? `:${test.line}` : ''}</div><div class="detail-meta"><span class="browser-label">${icon('browser')}${esc(test.project)}</span><span>${esc(duration(test.duration))}</span><span>${retries(test)} retries</span></div><div class="detail-tabs" role="group" aria-label="Test detail sections">${tabs.map(t => `<button class="detail-tab ${state.detailTab === t ? 'active' : ''}" data-detail-tab="${t}" aria-pressed="${state.detailTab === t}">${t[0].toUpperCase() + t.slice(1)}${t === 'attachments' ? ` (${attachments.length})` : ''}</button>`).join('')}</div></header><div class="detail-body">${test.attempts.length > 1 ? `<div class="attempt-controls"><span>Inspect a recorded attempt</span><select id="attempt-select" aria-label="Select attempt">${test.attempts.map((a, i) => `<option value="${i}" ${state.attempt === i ? 'selected' : ''}>Attempt ${i + 1} · ${esc(a.status)} · ${esc(duration(a.duration))}</option>`).join('')}</select></div>` : ''}${content}</div>`;
+    $('test-detail').innerHTML = `<header class="detail-header"><div class="detail-top"><span>TEST DETAIL</span><button class="icon-button" id="close-detail" aria-label="Close test details">${icon('close')}</button></div><div class="detail-badges">${badge(test.status)}${jiraBadges(test)}</div><h2 id="detail-title">${esc(test.title)}</h2><div class="detail-location">${esc(test.file)}${test.line ? `:${test.line}` : ''}</div><div class="detail-meta"><span class="browser-label">${icon('browser')}${esc(test.project)}</span><span>${esc(duration(test.duration))}</span><span>${retries(test)} retries</span></div><div class="detail-tabs" role="group" aria-label="Test detail sections">${tabs.map(t => `<button class="detail-tab ${state.detailTab === t ? 'active' : ''}" data-detail-tab="${t}" aria-pressed="${state.detailTab === t}">${t[0].toUpperCase() + t.slice(1)}${t === 'attachments' ? ` (${attachments.length})` : ''}</button>`).join('')}</div></header><div class="detail-body">${test.attempts.length > 1 ? `<div class="attempt-controls"><span>Inspect a recorded attempt</span><select id="attempt-select" aria-label="Select attempt">${test.attempts.map((a, i) => `<option value="${i}" ${state.attempt === i ? 'selected' : ''}>Attempt ${i + 1} · ${esc(a.status)} · ${esc(duration(a.duration))}</option>`).join('')}</select></div>` : ''}${content}</div>`;
   }
 
   function refreshTable() {

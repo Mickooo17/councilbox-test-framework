@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { TRIAGE_CATEGORIES, redactSensitiveData } = require('./triage-summary');
 
+const MERGED_JSON = process.env.PLAYWRIGHT_MERGED_JSON || 'playwright-merged.json';
 const RESULTS_DIR = process.env.ALLURE_RESULTS_DIR || 'allure-results';
 const OUT_DIR = 'ai-triage';
 const MODEL = process.env.GEMINI_MODEL || 'gemini-helium';
@@ -42,11 +43,26 @@ function label(result, name) {
 function findFailedStep(steps, trail = []) {
   for (const s of steps || []) {
     if (s.status === 'failed' || s.status === 'broken') {
-      const deeper = findFailedStep(s.steps, [...trail, s.name]);
-      return deeper || [...trail, s.name].join(' › ');
+      const labelName = s.title || s.name || 'Step';
+      const deeper = findFailedStep(s.steps, [...trail, labelName]);
+      return deeper || [...trail, labelName].join(' › ');
     }
   }
   return null;
+}
+
+function decodeAttachmentText(att) {
+  if (!att) return '';
+  if (typeof att.data === 'string' && att.data.includes(',')) {
+    return Buffer.from(att.data.split(',')[1], 'base64').toString('utf8');
+  }
+  if (typeof att.body === 'string') {
+    return Buffer.from(att.body, 'base64').toString('utf8');
+  }
+  if (att.path && fs.existsSync(att.path)) {
+    return fs.readFileSync(att.path, 'utf8');
+  }
+  return '';
 }
 
 function findAttachment(steps, attachments, name) {
@@ -78,7 +94,52 @@ function heuristicCategory(error) {
 }
 
 // ---------- 1) load failures ----------
+function loadFailuresFromMergedJson() {
+  if (!fs.existsSync(MERGED_JSON)) return null;
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(MERGED_JSON, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!report || !Array.isArray(report.tests)) return null;
+
+  const failures = [];
+  for (const t of report.tests) {
+    if (t.status !== 'failed') continue;
+    const lastAttempt = (t.attempts || []).at(-1) || {};
+    const error = stripAnsi((lastAttempt.errors || []).join('\n\n'));
+    const failedStep = findFailedStep(lastAttempt.steps || []);
+    const atts = lastAttempt.attachments || [];
+    const ctxAtt = atts.find(a => a.name === 'error-context');
+    const netAtt = atts.find(a => a.name === 'console-and-network-errors.txt' || a.name === 'console-and-network-errors');
+    const ctxParts = [decodeAttachmentText(ctxAtt), decodeAttachmentText(netAtt)].filter(Boolean);
+    const errorContext = ctxParts.join('\n\n');
+    const location = [t.file, t.suite, t.title].filter(Boolean).join(' › ');
+
+    failures.push({
+      id: `F${failures.length + 1}`,
+      testId: t.id,
+      name: t.title,
+      location,
+      suite: t.suite || '',
+      tags: t.tags || [],
+      status: t.status,
+      failedStep,
+      error: clip(error, MAX_ERROR_CHARS),
+      errorContext: clip(errorContext, MAX_CONTEXT_CHARS),
+      durationMs: lastAttempt.duration || t.duration || 0,
+    });
+  }
+  return failures;
+}
+
 function loadFailures() {
+  const fromMerged = loadFailuresFromMergedJson();
+  if (fromMerged !== null) {
+    console.log(`[ai-triage] Loaded ${fromMerged.length} failure(s) from ${MERGED_JSON}.`);
+    return fromMerged;
+  }
   if (!fs.existsSync(RESULTS_DIR)) return [];
   let results = fs.readdirSync(RESULTS_DIR)
     .filter(f => f.endsWith('-result.json'))
@@ -321,7 +382,21 @@ function toMarkdown(triage, groups, failures, usedAI) {
     fs.writeFileSync(path.join(OUT_DIR, 'triage.md'), md);
     fs.writeFileSync(
       path.join(OUT_DIR, 'triage.json'),
-      JSON.stringify({ model: usedAI ? MODEL : null, failures: failures.length, ...triage, groups: groups.map(g => ({ groupId: g.groupId, signature: g.signature, tests: g.items.map(f => f.location) })) }, null, 2)
+      JSON.stringify({
+        model: usedAI ? MODEL : null,
+        failures: failures.length,
+        ...triage,
+        groups: groups.map(g => ({
+          groupId: g.groupId,
+          signature: g.signature,
+          tests: g.items.map(f => ({
+            testId: f.testId || null,
+            name: f.name,
+            location: f.location,
+            failedStep: f.failedStep || null,
+          })),
+        })),
+      }, null, 2)
     );
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
     console.log(md);

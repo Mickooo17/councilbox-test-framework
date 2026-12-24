@@ -1,4 +1,4 @@
-name: Playwright E2E Tests & Allure Report
+name: Playwright E2E Tests & QA Dashboard
 
 on:
   schedule:
@@ -68,9 +68,9 @@ jobs:
               echo "Skipping shard $SHARD because a targeted test filter was provided."
               exit 0
             fi
-            ARGS=(--project=Chromium --reporter=line,allure-playwright)
+            ARGS=(--project=Chromium --reporter=line,blob)
           else
-            ARGS=(--project=Chromium --reporter=line,allure-playwright --shard="${SHARD}/${SHARD_TOTAL}")
+            ARGS=(--project=Chromium --reporter=line,blob --shard="${SHARD}/${SHARD_TOTAL}")
           fi
           if [ -n "$TEST_FILE" ]; then
             ARGS=("$TEST_FILE" "${ARGS[@]}")
@@ -80,13 +80,13 @@ jobs:
           fi
           npx playwright test "${ARGS[@]}"
 
-      - name: Upload Allure Results (Shard ${{ matrix.shard }})
+      - name: Upload Blob Report (Shard ${{ matrix.shard }})
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: allure-results-shard-${{ matrix.shard }}
-          path: allure-results/
-          retention-days: 3
+          name: blob-report-shard-${{ matrix.shard }}
+          path: blob-report/
+          retention-days: 5
           if-no-files-found: ignore
 
   report:
@@ -110,16 +110,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download & Merge Allure Results from All Shards
+      - name: Download Blob Reports from All Shards
         uses: actions/download-artifact@v7
         with:
-          pattern: allure-results-shard-*
-          path: allure-results
+          pattern: blob-report-shard-*
+          path: all-blob-reports
           merge-multiple: true
 
-      - name: Extract Allure Summary
+      - name: Merge Sharded Blob Reports into Trace JSON
         if: always()
-        run: node scripts/extract-allure-summary.js || true
+        run: npx playwright merge-reports -c merge.config.ts ./all-blob-reports
+
+      - name: Extract Summary Metrics
+        if: always()
+        run: node scripts/extract-summary.js || true
 
       - name: AI Failure Triage (Gemini)
         if: always()
@@ -137,19 +141,21 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      - name: Generate & Deploy Allure Report to GitHub Pages (Keep Last 5 Builds)
+      - name: Generate & Deploy QA Dashboard to GitHub Pages (Keep Last 10 Builds)
         if: always()
-        run: node scripts/deploy-allure-gh-pages.js
+        run: node scripts/deploy-dashboard-gh-pages.js
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_NUMBER: ${{ github.run_number }}
+          TEST_ENV: 'staging'
+          GITHUB_RUN_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-      - name: Upload Allure Report Artifact
+      - name: Upload QA Dashboard Artifact
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: allure-report-build-${{ github.run_number }}
-          path: allure-report/
+          name: qa-dashboard-build-${{ github.run_number }}
+          path: dashboard-report/
           retention-days: 14
 
       - name: Read Test Summary Metrics
@@ -213,5 +219,5 @@ jobs:
       - name: Fail job if any test shard failed
         if: always() && needs.test.result == 'failure'
         run: |
-          echo "One or more Playwright test shards failed. See the merged Allure report above."
+          echo "One or more Playwright test shards failed. See the QA Dashboard report above."
           exit 1

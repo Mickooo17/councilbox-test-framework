@@ -87,7 +87,7 @@ function buildTriageCardContainer(triage) {
   if (triage.remainingCount > 0) {
     items.push({
       type: 'TextBlock',
-      text: `+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the AI Triage artifact or Allure Report for full details.`,
+      text: `+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the QA Dashboard for full details.`,
       wrap: true,
       isSubtle: true,
       size: 'Small',
@@ -165,7 +165,7 @@ async function sendTeamsCard() {
     const issues = [];
     if (failed > 0) issues.push(`${failed} failed`);
     if (broken > 0) issues.push(`${broken} broken`);
-    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check Allure Report for full failure trace.`;
+    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check QA Dashboard for full failure trace and AI triage.`;
   }
 
   // Progress bar column widths (minimum width 1 if count > 0)
@@ -666,7 +666,7 @@ async function sendTeamsCard() {
         actions: [
           {
             type: 'Action.OpenUrl',
-            title: '📊 View Allure Report',
+            title: '📊 View QA Dashboard',
             url: reportUrl,
             style: 'positive'
           },
