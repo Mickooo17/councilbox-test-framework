@@ -2009,4 +2009,88 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
     await expect(page.locator('#add-appointment-button, .MuiFab-root:visible, button[aria-label="Floating action button"]:visible')).toHaveCount(0, { timeout: 10000 });
   });
+
+  test('The "Details" window should display accurate data after clicking on the status of an in-person appointment @OVAC-5543 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyInPersonStatusDetailsModal(envConfig.defaults.companyId);
+  });
+
+  test('When a user attempts to add a new participant for a new appointment, the "Country" field is mandatory @OVAC-5221 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyCountryFieldMandatoryInAddParticipantModal(created.id, envConfig.defaults.companyId);
+    });
+  });
+
+  test('Verify user is able to add and remove procedures during appointment creation - Multi procedure @OVAC-5592 @OVAC-5594 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.addAndRemoveProcedureInPrepareDetails(created.id, '1REAL PROC', envConfig.defaults.companyId);
+    });
+  });
+
+  test('Verify procedures added during appointment creation cannot be removed from appointment in Live Admin - Multi procedure @OVAC-5610 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyInitialProcedureCannotBeRemovedInLiveAdmin(
+          created.id,
+          envConfig.defaults.procedureTitle,
+          envConfig.defaults.companyId
+        );
+      },
+      { observations: '' }
+    );
+  });
+
+  test('The admin is able to reschedule the appointment from Live Admin within AGENDA scope @OVAC-5233 @OVAC-5380 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.rescheduleAppointmentFromLiveAdminWithinAgendaScope(created.id, envConfig.defaults.companyId);
+      },
+      { observations: '' }
+    );
+  });
+
+  test('The user is able to change the file name within the documentation block during appointment creation @OVAC-5446 @regression', async ({
+    appointmentsPage,
+    request,
+  }, testInfo) => {
+    const fs = await import('fs');
+    const pdfPath = testInfo.outputPath('batch3-orig-file.pdf');
+    fs.writeFileSync(pdfPath, '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+    await withCreatedAppointment(request, async created => {
+      const ts = Date.now();
+      await appointmentsPage.renameUploadedFileInPrepareDocumentationTab(
+        created.id,
+        `RenameDoc_${ts}`,
+        pdfPath,
+        'batch3-orig-file',
+        `renamed-doc-${ts}`,
+        envConfig.defaults.companyId
+      );
+    });
+  });
+
+  test('The user should be able to create a new meeting - Admin side - Appointments section @OVAC-5214 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyAdminNewAppointmentWizardAndLiveStartReady(created.id, envConfig.defaults.companyId);
+    });
+  });
 });

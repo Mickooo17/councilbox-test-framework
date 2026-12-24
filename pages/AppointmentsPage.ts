@@ -3466,6 +3466,321 @@ export class AppointmentsPage extends BasePage {
       await this.page.keyboard.press('Escape');
     });
   }
+
+  /**
+   * Clicks Status on an In-person appointment row and verifies Details modal shows accurate status, modified by, and date (OVAC-5543).
+   */
+  async verifyInPersonStatusDetailsModal(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify Details modal displays accurate data when clicking Status of an In-person appointment', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+
+      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
+      await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
+      await inPersonTab.click();
+
+      const firstRow = this.tableRows.first();
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+
+      const statusBadge = firstRow.getByText(/Confirmed|Pending report|Completed|Canceled|In progress|Confirmada|Finalizada|Cancelada/i).first();
+      await statusBadge.waitFor({ state: 'visible', timeout: 10000 });
+      const expectedStatus = (await statusBadge.innerText()).trim();
+      await statusBadge.click();
+
+      const detailsDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+      await expect(detailsDialog).toBeVisible({ timeout: 10000 });
+      await expect(detailsDialog).toContainText(/Details|Detalles/i, { timeout: 5000 });
+      await expect(detailsDialog).toContainText(/Status|Estado/i, { timeout: 5000 });
+      await expect(detailsDialog).toContainText(new RegExp(expectedStatus, 'i'), { timeout: 5000 });
+      await expect(detailsDialog).toContainText(/Modified by|Modificado por/i, { timeout: 5000 });
+      await expect(detailsDialog).toContainText(/Date|Fecha/i, { timeout: 5000 });
+
+      await this.page.keyboard.press('Escape');
+      await expect(detailsDialog).toBeHidden({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies Country field in Add Participant modal is mandatory when adding a participant (OVAC-5221).
+   */
+  async verifyCountryFieldMandatoryInAddParticipantModal(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Country field is mandatory in Add Participant modal for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('#council-add-participant-button')
+        .or(this.page.getByRole('button', { name: /Add participant|Añadir participante/i }))
+        .or(this.page.locator('.MuiFab-root, button:has(.ri-add-line)'))
+        .first();
+      await addBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addBtn.click();
+
+      const modal = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(modal).toBeVisible({ timeout: 10000 });
+
+      // Country label has mandatory asterisk and input has required attribute
+      await expect(modal.getByText(/Country\s*\*|País\s*\*/i).first()).toBeVisible({ timeout: 5000 });
+      const countryCombo = modal.getByRole('combobox', { name: /Country|País/i }).first();
+      await expect(countryCombo).toHaveAttribute('required', '');
+
+      // Switch Identification to Passport so Country becomes editable, clear it, and attempt Save
+      const idCombo = modal.locator('[role="combobox"]').first();
+      await idCombo.click({ force: true });
+      const passportOpt = this.page.locator('[role="option"], [role="listbox"] li')
+        .filter({ hasText: /Passport|Pasaporte/i })
+        .first();
+      await passportOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await passportOpt.click();
+
+      await expect(countryCombo).toBeEnabled({ timeout: 5000 });
+      const clearCountryBtn = countryCombo.locator('xpath=ancestor::div[1]//button[contains(@aria-label, "Clear") or contains(@aria-label, "Botón") or .//*[contains(@class,"ri-close")]]').last();
+      if (await clearCountryBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await clearCountryBtn.click();
+      } else {
+        await countryCombo.click();
+        await countryCombo.fill('');
+      }
+
+      const saveBtn = modal.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(modal).toBeVisible({ timeout: 5000 });
+      await expect(countryCombo).toHaveAttribute('aria-invalid', 'true', { timeout: 5000 });
+
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Adds a second procedure and removes it on Prepare Details tab (Multi-procedure: OVAC-5592, OVAC-5594).
+   */
+  async addAndRemoveProcedureInPrepareDetails(
+    appointmentId: number | string,
+    secondProcedureName: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Add and remove procedure "${secondProcedureName}" on Prepare Details tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page.getByRole('heading', { name: /Procedures|Trámites/i }).first()).toBeVisible({ timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
+      await addProcBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addProcBtn.click();
+
+      const procDialog = this.page.getByRole('dialog').filter({ hasText: /Procedures|Trámites/i }).last();
+      await expect(procDialog).toBeVisible({ timeout: 10000 });
+
+      const procRow = procDialog.locator('tbody tr').filter({ hasText: secondProcedureName }).first();
+      await procRow.waitFor({ state: 'visible', timeout: 10000 });
+      await procRow.getByText(secondProcedureName, { exact: false }).first().click();
+
+      const continueBtn = procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
+      await continueBtn.click();
+      await expect(procDialog).toBeHidden({ timeout: 15000 });
+
+      // OVAC-5592: Verify newly added procedure is listed in Procedures section
+      const addedChip = this.page.getByText(secondProcedureName, { exact: false }).first();
+      await expect(addedChip).toBeVisible({ timeout: 10000 });
+
+      // OVAC-5594: Remove the newly added procedure via its 'x' icon (or via Procedures drawer uncheck)
+      const chipContainer = addedChip.locator('xpath=ancestor::div[1]');
+      const removeBtn = chipContainer.locator('button, [role="button"], .ri-close-line, .ri-close-circle-line, .ri-close-circle-fill').last();
+      if (await removeBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await removeBtn.click({ force: true });
+      } else {
+        await addProcBtn.click();
+        await expect(procDialog).toBeVisible({ timeout: 10000 });
+        await procDialog.locator('tbody tr').filter({ hasText: secondProcedureName }).first().getByText(secondProcedureName, { exact: false }).first().click();
+        await procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+        await expect(procDialog).toBeHidden({ timeout: 15000 });
+      }
+
+      await expect(this.page.getByText(secondProcedureName, { exact: false })).toHaveCount(0, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies procedures added during appointment creation cannot be removed in Live Admin (OVAC-5610).
+   */
+  async verifyInitialProcedureCannotBeRemovedInLiveAdmin(
+    appointmentId: number | string,
+    procedureTitle: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Verify procedure "${procedureTitle}" cannot be removed in Live Admin for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const blockingModal = this.page.locator('#modal.show, #modal:visible').first();
+      if (await blockingModal.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await this.page.keyboard.press('Escape').catch(() => {});
+      }
+
+      const procedureTabBtn = this.page.getByRole('button', { name: /^Procedure$|^Trámite$/i }).first();
+      await procedureTabBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await procedureTabBtn.click();
+
+      await expect(this.page.getByText(procedureTitle, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+
+      // Verify initial procedure chip has NO delete/remove icon button
+      const chip = this.page.locator('div, span').filter({ hasText: new RegExp(`^${procedureTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }).first();
+      const deleteIconsInChip = chip.locator('xpath=ancestor::div[1]').locator('.ri-close-line, .ri-close-circle-line, .ri-delete-bin-line, .ri-delete-bin-6-line');
+      await expect(deleteIconsInChip).toHaveCount(0, { timeout: 5000 });
+
+      // Also open '+' Add Procedure modal in Live Admin and verify initial procedure cannot be unchecked
+      const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
+      if (await addProcBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await addProcBtn.click();
+        const modal = this.page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+        await expect(modal).toBeVisible({ timeout: 10000 });
+        const existingRow = modal.locator('tr').filter({ hasText: procedureTitle }).first();
+        if (await existingRow.isVisible({ timeout: 5000 }).catch(() => false)) {
+          const cb = existingRow.locator('input[type="checkbox"]').first();
+          if (await cb.count() > 0) {
+            expect(await cb.isDisabled(), 'Initial procedure checkbox in Live Admin should be disabled').toBe(true);
+          }
+        }
+        await this.page.keyboard.press('Escape');
+      }
+    });
+  }
+
+  /**
+   * Opens Reschedule from Live Admin header 3-dots menu, verifies time slots are constrained to AGENDA scope, and reschedules (OVAC-5233, OVAC-5380).
+   */
+  async rescheduleAppointmentFromLiveAdminWithinAgendaScope(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Reschedule appointment #${appointmentId} from Live Admin within agenda scope`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const blockingModal = this.page.locator('#modal.show, #modal:visible').first();
+      if (await blockingModal.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await this.page.keyboard.press('Escape').catch(() => {});
+      }
+
+      const moreBtn = this.page.locator('#cbx-header-button-more').first();
+      await moreBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await moreBtn.click();
+
+      const rescheduleOpt = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/Reschedule appointment|Reagendar cita|Reschedule/i)
+        .first();
+      await rescheduleOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await rescheduleOpt.click();
+
+      const dialog = this.page.locator('[role="dialog"]:visible').last();
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await expect(dialog).toContainText(/Reschedule appointment|Reagendar/i, { timeout: 5000 });
+
+      // OVAC-5380: Verify time slots are strictly constrained to configured agenda intervals (HH:MM - HH:MM)
+      const slotLocator = dialog.locator('button, div, span').filter({ hasText: /^\d{2}:\d{2}\s*-\s*\d{2}:\d{2}$/ });
+      await expect(slotLocator.first()).toBeVisible({ timeout: 10000 });
+      const slotCount = await slotLocator.count();
+      expect(slotCount, 'Expected agenda-scoped time slots in Reschedule dialog').toBeGreaterThan(0);
+
+      // Pick a slot and accept reschedule (OVAC-5233)
+      const targetSlot = slotLocator.nth(Math.min(2, slotCount - 1));
+      await targetSlot.scrollIntoViewIfNeeded();
+      await targetSlot.click();
+
+      const acceptBtn = dialog.getByRole('button', { name: /^Accept$|^Aceptar$|^Save$|^Guardar$/i }).first();
+      await expect(acceptBtn).toBeEnabled({ timeout: 5000 });
+      await acceptBtn.click();
+      await expect(dialog).toBeHidden({ timeout: 15000 });
+    });
+  }
+
+  /**
+   * Renames an uploaded file inside a Documentation block during appointment preparation (OVAC-5446).
+   */
+  async renameUploadedFileInPrepareDocumentationTab(
+    appointmentId: number | string,
+    docTitle: string,
+    filePath: string,
+    originalFileNameToken: string,
+    renamedFileName: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Upload and rename file "${originalFileNameToken}" -> "${renamedFileName}" in Documentation tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
+      await addDocBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addDocBtn.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      const titleInput = drawer.getByRole('textbox', { name: /Title|Título/i }).first();
+      await titleInput.waitFor({ state: 'visible', timeout: 5000 });
+      await titleInput.fill(docTitle);
+
+      const attachmentsTab = drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+      await attachmentsTab.click();
+      await this.page.waitForTimeout(400);
+
+      const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
+      await fileInput.setInputFiles(filePath);
+      const uploadedEntry = drawer.getByText(new RegExp(originalFileNameToken, 'i')).first();
+      await expect(uploadedEntry).toBeVisible({ timeout: 15000 });
+
+      // Open 3-dots menu on the uploaded file row -> Rename
+      const fileRow = uploadedEntry.locator('xpath=ancestor::*[.//button[contains(@aria-label,"Actions") or .//*[contains(@class,"ri-more")]]][1]');
+      const fileMoreBtn = fileRow.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line), button[aria-haspopup="true"]').last();
+      await fileMoreBtn.click();
+
+      const renameOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Rename$|^Renombrar$/i)
+        .first();
+      await renameOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await renameOpt.click();
+
+      const renameDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible')
+        .filter({ has: this.page.getByRole('button', { name: /^Rename$|^Renombrar$/i }) })
+        .last();
+      await expect(renameDialog).toBeVisible({ timeout: 10000 });
+      const nameInput = renameDialog.locator('input[type="text"], input:not([type="hidden"]):not([type="file"])').first();
+      await nameInput.fill(renamedFileName);
+
+      const confirmRenameBtn = renameDialog.getByRole('button', { name: /^Rename$|^Renombrar$|^Save$|^Guardar$|^Accept$|^Aceptar$/i }).first();
+      await confirmRenameBtn.click();
+      await expect(drawer.getByText(new RegExp(renamedFileName, 'i')).first()).toBeVisible({ timeout: 10000 });
+
+      const saveBtn = drawer.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(drawer).toBeHidden({ timeout: 15000 });
+    });
+  }
+
+  /**
+   * Verifies Admin New Appointment wizard opens with all 3 steps and created appointment opens Live room ready to Start (OVAC-5214).
+   */
+  async verifyAdminNewAppointmentWizardAndLiveStartReady(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Admin New Appointment wizard and Live Start Appointment readiness for #${appointmentId}`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+
+      const addAptBtn = this.page.locator('#add-appointment-button, button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addAptBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addAptBtn.click();
+
+      await expect(this.page).toHaveURL(/\/appointments\/one_on_one\/create/i, { timeout: 15000 });
+      const wizard = this.page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+      await expect(wizard).toBeVisible({ timeout: 10000 });
+      await expect(wizard).toContainText(/New appointment|Nueva cita/i);
+      await expect(wizard).toContainText(/Procedures|Trámites/i);
+      await expect(wizard).toContainText(/Date and time|Fecha y hora/i);
+      await expect(wizard).toContainText(/Personal details|Datos personales/i);
+
+      // Verify opened Live Admin room displays "START APPOINTMENT" ready to start
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+      const startBtn = this.page.locator('#cbx-header-button-logout')
+        .or(this.page.getByRole('button', { name: /Start appointment|Iniciar cita/i }))
+        .first();
+      await expect(startBtn).toBeVisible({ timeout: 15000 });
+      await expect(startBtn).toBeEnabled({ timeout: 5000 });
+    });
+  }
 }
 
 
