@@ -1,5 +1,7 @@
 import * as f from '../fixtures';
+import envConfig from '../../global-env';
 import { resolvePublicLoginUrl } from '../../utils/UrlHelper';
+import { AppointmentApiHelper } from '../../utils/appointments/AppointmentApiHelper';
 
 // Force unauthenticated browser context for appointment login tests
 f.test.use({ storageState: { cookies: [], origins: [] } });
@@ -58,5 +60,25 @@ f.test.describe('Appointment Login - Access Validation Tests', () => {
     await appointmentLoginPage.fillAppointmentLoginCredentials('00000000X', 'INVALID_REF_999');
     await appointmentLoginPage.clickContinueButton();
     await appointmentLoginPage.verifyInvalidCredentialsErrorMessage();
+  });
+
+  f.test('The user is able to access to the appointment through the /login page @OVAC-5187 @smoke @regression', async ({ page, appointmentLoginPage, request }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+    });
+
+    try {
+      await appointmentLoginPage.verifyAppointmentAccessElementsVisible();
+      // /login expects participant DNI and appointment numeric reference (created.id)
+      await appointmentLoginPage.fillAppointmentLoginCredentials(envConfig.defaults.participant.dni, String(created.id));
+      await appointmentLoginPage.clickContinueButton();
+
+      // Verify user is redirected out of /login into the participant appointment portal
+      await f.expect(page).not.toHaveURL(/\/login$/i, { timeout: 15000 });
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
   });
 });

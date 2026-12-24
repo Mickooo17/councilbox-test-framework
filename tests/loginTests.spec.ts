@@ -10,7 +10,7 @@ f.test.use({ storageState: { cookies: [], origins: [] } });
  */
 
 f.test.describe('LoginPage - Authentication Tests', () => {
-  f.test('should successfully login with valid credentials @smoke @regression', async ({ loginPage, homePage }) => {
+  f.test('should successfully login with valid credentials @OVAC-5360 @OVAC-5604 @OVAC-5785 @smoke @regression', async ({ loginPage, homePage }) => {
     // Arrange
     const username = f.adminProfessionalUser.username;
     const password = f.adminProfessionalUser.password;
@@ -24,7 +24,7 @@ f.test.describe('LoginPage - Authentication Tests', () => {
 });
 
 f.test.describe('LoginPage - Validation Tests', () => {
-  f.test('should display error with empty credentials @regression', async ({ loginPage }) => {
+  f.test('should display error with empty credentials @OVAC-4838 @regression', async ({ loginPage }) => {
     // Arrange - empty credentials
     const username = '';
     const password = '';
@@ -142,12 +142,12 @@ f.test.describe('LoginPage - Password Visibility Tests', () => {
 f.test.describe('LoginPage - Language Selection Tests', () => {
   const languages = [
     { name: 'Español', code: 'ES', tag: '@XR-3038' },
-    { name: 'Català', code: 'CA', tag: '@regression' },
-    { name: 'Galego', code: 'GL', tag: '@regression' },
-    { name: 'Euskera', code: 'EU', tag: '@regression' },
-    { name: 'English', code: 'EN', tag: '@regression' },
+    { name: 'Català', code: 'CA', tag: '@OVAC-4828 @regression' },
+    { name: 'Galego', code: 'GL', tag: '@OVAC-4825 @regression' },
+    { name: 'Euskera', code: 'EU', tag: '@OVAC-4827 @regression' },
+    { name: 'English', code: 'EN', tag: '@OVAC-4851 @regression' },
     { name: 'Valencià', code: 'VA', tag: '@regression' },
-    { name: 'Italiano', code: 'IT', tag: '@regression' },
+    { name: 'Italiano', code: 'IT', tag: '@OVAC-4853 @regression' },
   ] as const;
 
   for (const lang of languages) {

@@ -11,7 +11,7 @@ f.test.describe('Templates - Create Template Tests', () => {
         await homePage.validateHomePageIsOpened();
         await templatesPage.dismissModal();
         await templatesPage.selectQADevCompany();
-        await templatesPage.page.waitForLoadState('networkidle');
+        await templatesPage.page.waitForLoadState('domcontentloaded');
         await templatesPage.navigateToTemplates();
     });
 
@@ -22,7 +22,7 @@ f.test.describe('Templates - Create Template Tests', () => {
         }
     });
 
-    f.test('should create a new template and verify it appears in the list @smoke @regression', async ({ templatesPage }) => {
+    f.test('The user is able to create a new template - Templates @OVAC-4846 @smoke @regression', async ({ templatesPage }) => {
         templateData = DataGenerator.randomTemplateData();
         await templatesPage.createTemplate(templateData);
         await templatesPage.verifySuccessAlert();
@@ -36,7 +36,7 @@ f.test.describe('Templates - Search Tests', () => {
         await homePage.validateHomePageIsOpened();
         await templatesPage.dismissModal();
         await templatesPage.selectQADevCompany();
-        await templatesPage.page.waitForLoadState('networkidle');
+        await templatesPage.page.waitForLoadState('domcontentloaded');
         await templatesPage.navigateToTemplates();
     });
 
@@ -70,11 +70,11 @@ f.test.describe('Templates - Full Lifecycle Tests', () => {
         await homePage.validateHomePageIsOpened();
         await templatesPage.dismissModal();
         await templatesPage.selectQADevCompany();
-        await templatesPage.page.waitForLoadState('networkidle');
+        await templatesPage.page.waitForLoadState('domcontentloaded');
         await templatesPage.navigateToTemplates();
     });
 
-    f.test('should create and delete a template, then verify it no longer appears @regression', async ({ templatesPage }) => {
+    f.test('Verify user is able to create and delete template - Templates @OVAC-5632 @regression', async ({ templatesPage }) => {
         const templateData = DataGenerator.randomTemplateData();
 
         // Create
@@ -235,7 +235,7 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
         await f.expect(tableOrEmpty).toBeVisible({ timeout: 10000 });
     });
 
-    f.test('The user is able to edit already existing template - Templates @OVAC-4871 @regression', async ({ templatesPage }) => {
+    f.test('The user is able to edit already existing template - Templates @OVAC-4871 @OVAC-5058 @OVAC-5093 @regression', async ({ templatesPage }) => {
         // 1-3. Navigate to Templates
         await templatesPage.navigateToTemplates();
         await templatesPage.dismissModal();
@@ -282,6 +282,24 @@ f.test.describe('Templates - Drafts & Search Tests (Xray Execution 77514)', () =
 
         // 4-5. Edit any template and validate Icon, Template name, Status, Actions menu
         await templatesPage.verifyTemplateHeadingInformation();
+    });
+
+    f.test('The user is able to expand the tag by clicking on the group of tags (2 or more) - Templates @OVAC-4869 @regression', async ({ templatesPage, page }) => {
+        await templatesPage.navigateToTemplates();
+        await templatesPage.dismissModal();
+
+        // Target the "and N more" group pill in the Categories/Tags column (3rd column) or fallback to any expandable group pill
+        const groupBadge = page.locator('tbody tr td:nth-child(3)').getByText(/and \d+ more|y \d+ más|\+\d+/i).first()
+            .or(page.locator('tbody tr').getByText(/and \d+ more|y \d+ más|\+\d+/i).first())
+            .first();
+        await f.expect(groupBadge).toBeVisible({ timeout: 10000 });
+        await groupBadge.click();
+
+        // Clicking an expandable group pill either opens a popover/tooltip/dialog with the tags or navigates to the expanded tab view
+        const expandedSurface = page.locator('.MuiPopover-root:visible, [role="tooltip"]:visible, [role="dialog"]:visible, .MuiMenu-paper:visible').first()
+            .or(page.locator('[role="tab"][aria-selected="true"]').filter({ hasText: /Procedures|Tags|Categories|Details/i }).first())
+            .first();
+        await f.expect(expandedSurface).toBeVisible({ timeout: 10000 });
     });
 });
 

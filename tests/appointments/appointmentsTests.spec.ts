@@ -1510,7 +1510,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('The user is able to Upload template in the Add consent form - Consents tab @OVAC-5123 @regression', async ({
+  test('The user is able to Upload template in the Add consent form - Consents tab @OVAC-5123 @OVAC-5624 @regression', async ({
     appointmentsPage,
     templatesPage,
     request,

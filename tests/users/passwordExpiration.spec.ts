@@ -85,6 +85,12 @@ f.test.describe('User Profile & Password Expiration Settings', () => {
             await userProfilePage.verifyProfileSavedAlert();
         });
 
+        f.test('The two-factor authentication feature should not be visible on the User settings page @OVAC-4905 @regression', async ({ userProfilePage, page }) => {
+            await userProfilePage.navigateToUserSettings();
+            const twoFactorEl = page.getByText(/two-factor|two factor|2fa|doble factor|autenticación en dos pasos/i);
+            await f.expect(twoFactorEl).toHaveCount(0);
+        });
+
         f.test('The user is able to change the Name - Users settings section @OVAC-5763 @regression', async ({ userProfilePage }) => {
             await userProfilePage.navigateToUserSettings();
             const originalName = await userProfilePage.getName();

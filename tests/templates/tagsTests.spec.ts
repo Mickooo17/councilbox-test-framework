@@ -9,7 +9,7 @@ f.test.describe('Templates - Tags Tests', () => {
         await homePage.validateHomePageIsOpened();
         await tagsPage.dismissModal();
         await tagsPage.selectQADevCompany();
-        await tagsPage.page.waitForLoadState('networkidle');
+        await tagsPage.page.waitForLoadState('domcontentloaded');
         await tagsPage.navigateToTemplates();
         await tagsPage.navigateToTagsTab();
     });
@@ -21,7 +21,7 @@ f.test.describe('Templates - Tags Tests', () => {
         }
     });
 
-    f.test('The user is able to search tag by code - Tags @OVAC-4873 @smoke @regression', async ({ tagsPage }) => {
+    f.test('The user is able to Add a new tag and search tag by code - Tags @OVAC-4873 @OVAC-4874 @smoke @regression', async ({ tagsPage }) => {
         tagData = DataGenerator.randomTagData();
         await tagsPage.createTag(tagData);
         await tagsPage.searchTag(tagData.key);
@@ -34,7 +34,7 @@ f.test.describe('Templates - Tags Search Tests', () => {
         await homePage.validateHomePageIsOpened();
         await tagsPage.dismissModal();
         await tagsPage.selectQADevCompany();
-        await tagsPage.page.waitForLoadState('networkidle');
+        await tagsPage.page.waitForLoadState('domcontentloaded');
         await tagsPage.navigateToTemplates();
         await tagsPage.navigateToTagsTab();
     });
@@ -53,7 +53,7 @@ f.test.describe('Templates - Tags Edit Tests', () => {
         await homePage.validateHomePageIsOpened();
         await tagsPage.dismissModal();
         await tagsPage.selectQADevCompany();
-        await tagsPage.page.waitForLoadState('networkidle');
+        await tagsPage.page.waitForLoadState('domcontentloaded');
         await tagsPage.navigateToTemplates();
         await tagsPage.navigateToTagsTab();
     });
@@ -65,7 +65,7 @@ f.test.describe('Templates - Tags Edit Tests', () => {
         }
     });
 
-    f.test('should create a tag, edit its value, and verify the update @regression', async ({ tagsPage }) => {
+    f.test('The user is able to edit already existing tag - Tags @OVAC-4894 @regression', async ({ tagsPage }) => {
         tagData = DataGenerator.randomTagData();
 
         // Create the tag
@@ -88,7 +88,7 @@ f.test.describe('Templates - Tags Delete Tests', () => {
         await homePage.validateHomePageIsOpened();
         await tagsPage.dismissModal();
         await tagsPage.selectQADevCompany();
-        await tagsPage.page.waitForLoadState('networkidle');
+        await tagsPage.page.waitForLoadState('domcontentloaded');
         await tagsPage.navigateToTemplates();
         await tagsPage.navigateToTagsTab();
     });
@@ -116,7 +116,7 @@ f.test.describe('Templates - Tags Validation Tests', () => {
         await homePage.validateHomePageIsOpened();
         await tagsPage.dismissModal();
         await tagsPage.selectQADevCompany();
-        await tagsPage.page.waitForLoadState('networkidle');
+        await tagsPage.page.waitForLoadState('domcontentloaded');
         await tagsPage.navigateToTemplates();
         await tagsPage.navigateToTagsTab();
     });
@@ -151,5 +151,67 @@ f.test.describe('Templates - Tags Validation Tests', () => {
         // Verify the dialog stays open and validation error is visible
         await tagsPage.verifyCreateTagFormVisible();
         await tagsPage.verifyFieldRequiredError();
+    });
+
+    f.test('Verify a tag Code that matches an existing one after trimming spaces or ignoring case is rejected on add and edit - Tags @OVAC-6213 @regression', async ({ tagsPage, page }) => {
+        f.test.slow();
+        const prefix = `QA-TEST-${Date.now().toString().slice(-6)}`;
+        const codeA = prefix;
+        const codeB = `${prefix}-B`;
+
+        try {
+            // 1. Create first tag
+            await tagsPage.createTag({ key: codeA, value: 'qa6-val-a', description: 'Duplicate code check A' });
+            await tagsPage.searchTag(codeA);
+            await tagsPage.verifyTagInTable(codeA);
+
+            // 2. Reject trailing space, lowercase, and padded case-variant on Add
+            const variants = [`${codeA} `, codeA.toLowerCase(), `  ${codeA.toLowerCase()}  `];
+            for (const variant of variants) {
+                await tagsPage.openCreateTagForm();
+                await tagsPage.fillTagDetails({ key: variant, value: 'dup-attempt', description: 'Should fail' });
+                await tagsPage.submitCreateForm();
+                await tagsPage.verifyDuplicateCodeError();
+                await tagsPage.discardTagForm();
+            }
+
+            // 3. Create second unique tag, reload, and verify both appear with no duplicates
+            await tagsPage.createTag({ key: codeB, value: 'qa6-val-b', description: 'Duplicate code check B' });
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await tagsPage.dismissModal();
+            await tagsPage.searchTag(prefix);
+            await tagsPage.verifyTagInTable(codeA);
+            await tagsPage.verifyTagInTable(codeB);
+
+            // 4. Reject editing tag B's Code to a case/space variant of tag A
+            await tagsPage.openEditTagForm(codeB);
+            await tagsPage.tagKeyInput.clear();
+            await tagsPage.tagKeyInput.fill(`${codeA.toLowerCase()} `);
+            await tagsPage.submitCreateForm();
+            await tagsPage.verifyDuplicateCodeError();
+
+            // 5. Revert Code to codeB, change only Value, save, reload and verify update persisted
+            await tagsPage.tagKeyInput.clear();
+            await tagsPage.tagKeyInput.fill(codeB);
+            await tagsPage.tagValueInput.clear();
+            await tagsPage.tagValueInput.fill('qa6-edit');
+            await tagsPage.submitCreateForm();
+
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await tagsPage.dismissModal();
+            await tagsPage.searchTag(codeB);
+            await f.expect(tagsPage.tableBody).toContainText('qa6-edit', { timeout: 10000 });
+        } finally {
+            // Delete all tags matching prefix (handles leftover duplicate if bug allows creating one)
+            for (let i = 0; i < 4; i++) {
+                await tagsPage.searchTag(prefix).catch(() => {});
+                const row = tagsPage.tableBody.locator('tr', { hasText: prefix }).first();
+                if (!(await row.isVisible({ timeout: 2000 }).catch(() => false))) break;
+                await row.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').first().click().catch(() => {});
+                await tagsPage.deleteButton.click({ timeout: 3000 }).catch(() => {});
+                await tagsPage.confirmDeleteButton.click({ timeout: 3000 }).catch(() => {});
+                await page.waitForTimeout(600);
+            }
+        }
     });
 });

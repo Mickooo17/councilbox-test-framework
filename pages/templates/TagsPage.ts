@@ -94,11 +94,51 @@ export class TagsPage extends BasePage {
      */
     private async waitForTagFormResult() {
         const dialog = this.page.getByRole('dialog');
-        const validationError = dialog.getByText(/required|obligatorio/i).first();
+        const validationError = dialog.getByText(/required|obligatorio|already used|ya está en uso|ya existe/i).first();
         await expect.poll(async () => !(await dialog.isVisible()) || await validationError.isVisible(), {
             message: 'Tag form neither closed nor showed a validation error after Save',
             timeout: 15000,
         }).toBe(true);
+    }
+
+    async verifyDuplicateCodeError() {
+        await test.step('Verify duplicate tag Code error is displayed and form stays open', async () => {
+            const dialog = this.page.getByRole('dialog');
+            await expect(dialog).toBeVisible({ timeout: 5000 });
+            const dupErr = dialog.getByText(/Code already used in another tag|ya está en uso|ya existe/i).first();
+            await expect(dupErr).toBeVisible({ timeout: 10000 });
+        });
+    }
+
+    async discardTagForm() {
+        await test.step('Discard and close tag form', async () => {
+            const dialog = this.page.getByRole('dialog');
+            const discardBtn = dialog.getByRole('button', { name: /Discard|Descartar|Cancel|Cancelar|Close|Cerrar/i })
+                .or(dialog.locator('button:has(.ri-close-line)'))
+                .first();
+            if (await discardBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+                await discardBtn.click();
+            } else {
+                await this.page.keyboard.press('Escape');
+            }
+            await expect(dialog).toBeHidden({ timeout: 10000 });
+        });
+    }
+
+    async openEditTagForm(key: string) {
+        await test.step(`Open edit form for tag: ${key}`, async () => {
+            await this.searchTag(key);
+            const row = this.tableBody.locator('tr', { hasText: key }).first();
+            await row.waitFor({ state: 'visible', timeout: 10000 });
+            await row.locator('td:last-child button, button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').first().click();
+
+            const editButton = this.page.getByRole('button', { name: /Edit|Editar/i })
+                .or(this.page.getByRole('menuitem', { name: /Edit|Editar/i }))
+                .first();
+            await editButton.waitFor({ state: 'visible', timeout: 5000 });
+            await editButton.click();
+            await this.tagKeyInput.waitFor({ state: 'visible', timeout: 5000 });
+        });
     }
 
     async createTag(data: TagData) {
