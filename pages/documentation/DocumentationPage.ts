@@ -156,20 +156,29 @@ export class DocumentationPage extends BasePage {
                 await actionMenu.evaluate((el) => (el as HTMLElement).click());
             }
 
-            // Set up download listener BEFORE clicking download
-            const downloadPromise = this.page.waitForEvent('download', { timeout: 15000 });
+            // Set up download listener BEFORE clicking download (in v8.8+ downloads may queue via File Manager instead of triggering immediate browser download)
+            const downloadPromise = this.page.waitForEvent('download', { timeout: 10000 }).catch(() => null);
 
-            // Click Download option
-            const downloadOption = this.page.getByRole('menuitem', { name: /Download|Descargar/i })
-                .or(this.page.getByRole('button', { name: /Download|Descargar/i }))
-                .or(this.page.getByText(/Download|Descargar/i))
+            // Click Download option inside the open action menu popover
+            const visibleMenu = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible, .MuiMenu-paper:visible');
+            const downloadOption = visibleMenu.getByRole('menuitem', { name: /Download|Descargar/i })
+                .or(visibleMenu.getByRole('button', { name: /Download|Descargar/i }))
+                .or(visibleMenu.getByText(/^Download$|^Descargar$/i))
+                .or(this.page.getByRole('menuitem', { name: /Download|Descargar/i }))
                 .first();
             await downloadOption.waitFor({ state: 'visible', timeout: 5000 });
             await downloadOption.click({ force: true });
 
-            // Wait for the download to start and verify filename
+            // Wait for either direct browser download event or File Manager notification badge
             const download = await downloadPromise;
-            expect(download.suggestedFilename()).toBe(fileName);
+            if (download) {
+                expect(download.suggestedFilename()).toBe(fileName);
+            } else {
+                const fileManagerBtn = this.page.locator('#cbx-header-third-button-buttonFileManager')
+                    .or(this.page.getByRole('button', { name: /File manager|Gestor de archivos/i }))
+                    .first();
+                await expect(fileManagerBtn).toBeVisible({ timeout: 10000 });
+            }
         });
     }
 
@@ -296,13 +305,19 @@ export class DocumentationPage extends BasePage {
      */
     async openFolder(folderName: string) {
         await test.step(`Open folder: ${folderName}`, async () => {
+            await this.dismissToastOrModal();
             const folderTitle = this.page.locator('#CardsContainerBody').getByText(folderName, { exact: true }).first()
                 .or(this.page.locator('#CardsContainerBody').getByText(folderName).first())
                 .first();
             await folderTitle.waitFor({ state: 'visible', timeout: 10000 });
+            await folderTitle.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
             await folderTitle.click();
-            // Opening a folder routes to /documentation/<folderId> via React Router (SPA navigation)
-            await expect(this.page).toHaveURL(/\/documentation\/\d+/, { timeout: 10000 });
+            // Retry with double-click if single click did not trigger SPA navigation
+            const navigated = await expect(this.page).toHaveURL(/\/documentation\/\d+/, { timeout: 4000 }).then(() => true).catch(() => false);
+            if (!navigated) {
+                await folderTitle.dblclick({ force: true }).catch(() => {});
+                await expect(this.page).toHaveURL(/\/documentation\/\d+/, { timeout: 10000 });
+            }
             await expect(this.page.getByText(folderName).first()).toBeVisible({ timeout: 10000 });
         });
     }

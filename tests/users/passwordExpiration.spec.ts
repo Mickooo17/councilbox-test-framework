@@ -140,62 +140,68 @@ f.test.describe('User Profile & Password Expiration Settings', () => {
             }
         });
 
-        f.test('The user is able to change the Language to Español - Users settings section @OVAC-5645 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('Español');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/Español|Spanish/i);
-        });
+        f.test.describe.serial('User language settings (always restore English)', () => {
+            f.test.afterEach(async ({ userProfilePage }) => {
+                try {
+                    await userProfilePage.navigateToUserSettings();
+                    const current = await userProfilePage.getLanguage().catch(() => '');
+                    if (!/English|Ingl[eé]s/i.test(current)) {
+                        await userProfilePage.selectLanguage('English');
+                        await userProfilePage.saveProfile();
+                        await userProfilePage.verifyProfileSavedAlert();
+                    }
+                } catch (err) {
+                    console.warn('[cleanup] Could not restore English language on shared account:', err);
+                }
+            });
 
-        f.test('The user is able to change the Language to English - Users settings section @OVAC-5787 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('English');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/English|Inglés|Ingles/i);
-        });
+            f.test('The user is able to change the Language to Español - Users settings section @OVAC-5645 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('Español');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/Español|Spanish/i);
+            });
 
-        f.test('The user is able to change the Language to Catalá - Users settings section @OVAC-5646 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('Català');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/Català|Catala/i);
-        });
+            f.test('The user is able to change the Language to English - Users settings section @OVAC-5787 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('English');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/English|Inglés|Ingles/i);
+            });
 
-        f.test('The user is able to change the Language to Euskera - Users settings section @OVAC-5647 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('Euskera');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/Euskera|Basque/i);
-        });
+            f.test('The user is able to change the Language to Catalá - Users settings section @OVAC-5646 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('Català');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/Català|Catala/i);
+            });
 
-        f.test('The user is able to change the Language to Italiano - Users settings section @OVAC-5651 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('Italiano');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/Italiano|Italian/i);
+            f.test('The user is able to change the Language to Euskera - Users settings section @OVAC-5647 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('Euskera');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/Euskera|Basque/i);
+            });
 
-            // Restore back to English
-            await userProfilePage.selectLanguage('English');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-        });
+            f.test('The user is able to change the Language to Italiano - Users settings section @OVAC-5651 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('Italiano');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/Italiano|Italian/i);
+            });
 
-        f.test('The user is able to change the Language to Galego- Users settings section @OVAC-5385 @regression', async ({ userProfilePage }) => {
-            await userProfilePage.navigateToUserSettings();
-            await userProfilePage.selectLanguage('Galego');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
-            expect(await userProfilePage.getLanguage()).toMatch(/Galego|Galician/i);
-
-            // Restore back to English
-            await userProfilePage.selectLanguage('English');
-            await userProfilePage.saveProfile();
-            await userProfilePage.verifyProfileSavedAlert();
+            f.test('The user is able to change the Language to Galego- Users settings section @OVAC-5385 @regression', async ({ userProfilePage }) => {
+                await userProfilePage.navigateToUserSettings();
+                await userProfilePage.selectLanguage('Galego');
+                await userProfilePage.saveProfile();
+                await userProfilePage.verifyProfileSavedAlert();
+                expect(await userProfilePage.getLanguage()).toMatch(/Galego|Galician/i);
+            });
         });
     });
 

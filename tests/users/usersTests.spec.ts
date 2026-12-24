@@ -581,10 +581,8 @@ f.test.describe('Users - Details Page Tests', () => {
 
 
     f.test('The user can choose appointments with a In pause status on the Users page @XR-3275 @OVAC-5734 @regression', async ({ usersPage, page }) => {
-        await usersPage.clickFirstUserRow();
-        const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$/i }).first();
-        await appTab.waitFor({ state: 'visible', timeout: 10000 });
-        await appTab.click();
+        await usersPage.clickUserRow(/Ammar\s+Mi[cč]ijevi[cć]/i);
+        await usersPage.clickAppointmentsTabOnUserDetails();
 
         const statusCombo = page.getByRole('combobox', { name: /Status|Estado/i }).or(
             page.locator('.MuiFormControl-root').filter({ hasText: /Status|Estado/i }).locator('[role="combobox"], [role="button"]')
@@ -615,8 +613,8 @@ f.test.describe('Users - Details Page Tests', () => {
     });
 
     f.test('The "Process" tab accurately displays the count of processes on the user\'s page @OVAC-5047 @regression', async ({ usersPage }) => {
-        // 1-4. Navigate to Users and open user details
-        await usersPage.clickFirstUserRow();
+        // 1-4. Navigate to Users and open a valid user's details (avoids corrupted first-row DNI blocking tab switch)
+        await usersPage.clickUserRow(/Ammar\s+Mi[cč]ijevi[cć]/i);
 
         // 5. Click on "Process" tab and verify table and process count
         await usersPage.clickProcessesTabOnUserDetails();
@@ -625,8 +623,8 @@ f.test.describe('Users - Details Page Tests', () => {
     });
 
     f.test('The user can access and apply all filters on the "Process" tab of the user\'s page @OVAC-5045 @regression', async ({ usersPage }) => {
-        // 1-4. Navigate to user details
-        await usersPage.clickFirstUserRow();
+        // 1-4. Navigate to a valid user's details
+        await usersPage.clickUserRow(/Ammar\s+Mi[cč]ijevi[cć]/i);
 
         // 5-6. Click Process tab and verify filters can be accessed
         await usersPage.clickProcessesTabOnUserDetails();

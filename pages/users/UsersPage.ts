@@ -259,7 +259,12 @@ export class UsersPage extends BasePage {
 
     async verifyUserDeletedAlert() {
         await test.step('Verify user deleted success alert', async () => {
-            await expect(this.toastAlert).toContainText(MESSAGES.USER_DELETED, { timeout: 10000 });
+            // Filter specifically for the deletion toast so a lingering "User successfully created" toast is not matched
+            const deletedToast = this.page
+                .locator('[role="status"], [role="alert"], .Toastify__toast, .MuiAlert-root, .MuiSnackbar-root')
+                .filter({ hasText: MESSAGES.USER_DELETED })
+                .first();
+            await expect(deletedToast).toBeVisible({ timeout: 10000 });
         });
     }
 
