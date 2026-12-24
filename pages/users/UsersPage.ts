@@ -621,7 +621,7 @@ export class UsersPage extends BasePage {
             await row.waitFor({ state: 'visible', timeout: 10000 });
             const cell = row.locator('td:first-child');
             await cell.click();
-            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000, waitUntil: 'commit' });
+            await expect(this.page).toHaveURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
         });
     }
 
@@ -636,7 +636,7 @@ export class UsersPage extends BasePage {
                 .first();
             await appointmentsTab.waitFor({ state: 'visible', timeout: 10000 });
             await appointmentsTab.click();
-            await this.page.waitForURL(/\/appointments/i, { timeout: 10000, waitUntil: 'commit' });
+            await expect(this.page).toHaveURL(/\/appointments/i, { timeout: 10000 });
         });
     }
 
@@ -743,7 +743,7 @@ export class UsersPage extends BasePage {
             await row.waitFor({ state: 'visible', timeout: 10000 });
             const cell = row.locator('td:first-child');
             await cell.click();
-            await this.page.waitForURL(/\/users\/\d+\/edit/i, { timeout: 10000, waitUntil: 'commit' });
+            await expect(this.page).toHaveURL(/\/users\/\d+\/edit/i, { timeout: 10000 });
         });
     }
 
@@ -787,6 +787,8 @@ export class UsersPage extends BasePage {
     async clickProcessesTabOnUserDetails() {
         await test.step('Click Processes tab on user details', async () => {
             await this.dismissModal();
+            // Wait for initial /edit -> /edit/settings redirect to settle so it doesn't overwrite our tab click
+            await expect(this.page).toHaveURL(/\/users\/\d+\/edit\/settings/i, { timeout: 10000 }).catch(() => {});
             const processTab = this.page.locator('[role="tab"]').filter({ hasText: /^PROCESSES$|^PROCESS$|^PROCESOS$/i }).first();
             await processTab.waitFor({ state: 'visible', timeout: 10000 });
             await processTab.click();
@@ -795,7 +797,7 @@ export class UsersPage extends BasePage {
                 await this.page.waitForTimeout(500);
                 await processTab.click({ force: true });
             }
-            await this.page.waitForURL(/\/(managements|processes)/i, { timeout: 10000, waitUntil: 'commit' });
+            await expect(this.page).toHaveURL(/\/(managements|processes)/i, { timeout: 10000 });
         });
     }
 
@@ -1055,7 +1057,7 @@ export class UsersPage extends BasePage {
             await expect(roleText).toBeVisible({ timeout: 10000 });
 
             // 4. Status indicator
-            const statusText = this.page.getByText(/Confirmed|Active|Inactive|Not confirmed|Confirmado|Activo|Inactivo/i).first();
+            const statusText = this.page.getByText(/Confirmed|Activated|Active|Inactive|Not confirmed|Confirmado|Activado|Activo|Inactivo/i).first();
             await expect(statusText).toBeVisible({ timeout: 10000 });
 
             // 5. Save button and header action menu
@@ -1093,7 +1095,7 @@ export class UsersPage extends BasePage {
             await saveBtn.click({ force: true });
             await this.page.waitForTimeout(1500);
 
-            await this.page.reload({ waitUntil: 'networkidle' });
+            await this.page.reload({ waitUntil: 'domcontentloaded' });
             await this.dismissModal();
             await expect(this.page.locator('#user-form-role').or(this.page.getByRole('combobox', { name: /^Role$|^Rol$/i })).first()).toHaveValue(targetRolePattern, { timeout: 10000 });
         });

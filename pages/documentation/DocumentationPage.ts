@@ -300,10 +300,9 @@ export class DocumentationPage extends BasePage {
                 .or(this.page.locator('#CardsContainerBody').getByText(folderName).first())
                 .first();
             await folderTitle.waitFor({ state: 'visible', timeout: 10000 });
-            const urlBefore = this.page.url();
             await folderTitle.click();
-            // Opening a folder routes to /documentation/<folderId> and reloads the cards with its content (SPA navigation)
-            await this.page.waitForURL(url => url.href !== urlBefore && /\/documentation\/\d+/.test(url.pathname), { timeout: 10000, waitUntil: 'commit' });
+            // Opening a folder routes to /documentation/<folderId> via React Router (SPA navigation)
+            await expect(this.page).toHaveURL(/\/documentation\/\d+/, { timeout: 10000 });
             await expect(this.page.getByText(folderName).first()).toBeVisible({ timeout: 10000 });
         });
     }

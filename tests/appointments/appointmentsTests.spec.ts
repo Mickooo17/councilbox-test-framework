@@ -1668,10 +1668,10 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       linearProcId = match?.[1];
       expect(linearProcId, `Expected numeric procedure ID in URL ${page.url()}`).toBeTruthy();
 
-      await page.goto(page.url().replace(/\/consents.*/i, '/documentation'), { waitUntil: 'networkidle' });
+      await page.goto(page.url().replace(/\/consents.*/i, '/documentation'), { waitUntil: 'domcontentloaded' });
       await proceduresPage.createDocumentationFolder(docTitle);
 
-      await page.goto(page.url().replace(/\/documentation.*/i, '/review'), { waitUntil: 'networkidle' });
+      await page.goto(page.url().replace(/\/documentation.*/i, '/review'), { waitUntil: 'domcontentloaded' });
       await proceduresPage.publishProcedure();
 
       const created = await AppointmentApiHelper.createAppointment(request, {

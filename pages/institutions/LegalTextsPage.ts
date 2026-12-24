@@ -37,7 +37,7 @@ export class LegalTextsPage extends BasePage {
             await this.accountDropdown.click();
             await this.companyMenuItem.waitFor({ state: 'visible', timeout: 5000 });
             await this.companyMenuItem.click();
-            await this.page.waitForLoadState('networkidle');
+            await this.page.waitForLoadState('domcontentloaded');
             await expect(this.page).toHaveURL(/\/(companies|entities)\/edit/i, { timeout: 15000 });
         });
     }
@@ -84,9 +84,12 @@ export class LegalTextsPage extends BasePage {
     async editLegalText(newText: string) {
         await test.step(`Edit legal text in editor: ${newText}`, async () => {
             await this.qlEditor.waitFor({ state: 'visible', timeout: 10000 });
-            await this.qlEditor.fill(newText);
+            await this.qlEditor.click();
+            await this.page.keyboard.press('ControlOrMeta+A');
+            await this.page.keyboard.press('Backspace');
+            await this.qlEditor.pressSequentially(newText, { delay: 5 });
             // Verify Save button becomes enabled
-            await expect(this.saveButton).toBeEnabled({ timeout: 5000 });
+            await expect(this.saveButton).toBeEnabled({ timeout: 10000 });
         });
     }
 

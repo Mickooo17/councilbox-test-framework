@@ -15,7 +15,8 @@ export class HomePage extends BasePage {
 
   async verifyProfileIconIsAccessible() {
     await test.step('Verify profile icon is accessible', async () => {
-      await expect(this.profileIcon).toBeVisible({ timeout: 15000 });
+      // Wait for initial app bootstrap splash (svg-animation) to finish before checking header
+      await expect(this.profileIcon).toBeVisible({ timeout: 25000 });
       await expect(this.profileIcon).toBeEnabled();
     });
   }

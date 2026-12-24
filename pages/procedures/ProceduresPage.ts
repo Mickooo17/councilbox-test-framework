@@ -171,15 +171,19 @@ export class ProceduresPage extends BasePage {
     async ensureTableView() {
         await test.step('Ensure Procedures list is in Table View', async () => {
             await this.dismissToastOrModal();
-            const hasTableRow = await this.tableBody.locator('tr').first().isVisible({ timeout: 3000 }).catch(() => false);
-            if (!hasTableRow) {
-                const viewToggleBtn = this.page.locator('button[aria-label*="List view" i], button[aria-label*="Vista de lista" i], button[aria-label*="view" i], button[aria-label*="vista" i]')
-                    .filter({ hasNotText: /Details|Entities/i })
-                    .first();
-                if (await viewToggleBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
-                    await viewToggleBtn.click();
-                    await this.tableBody.locator('tr').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-                }
+            const firstRow = this.tableBody.locator('tr').first();
+            if (await firstRow.isVisible().catch(() => false)) return;
+
+            const viewToggleBtn = this.page
+                .locator('button[aria-label*="List view" i], button[aria-label*="Vista de lista" i], button:has(.ri-list-unordered)')
+                .first();
+
+            // Wait for either the table row (already in Table View) or the List view toggle button (in Card View)
+            await firstRow.or(viewToggleBtn).first().waitFor({ state: 'visible', timeout: 20000 }).catch(() => {});
+
+            if (!(await firstRow.isVisible().catch(() => false)) && (await viewToggleBtn.isVisible().catch(() => false))) {
+                await viewToggleBtn.click();
+                await firstRow.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
             }
         });
     }
@@ -793,6 +797,7 @@ export class ProceduresPage extends BasePage {
 
     async searchProcedure(name: string) {
         await test.step(`Search procedure: "${name}"`, async () => {
+            await this.ensureTableView();
             const searchInput = this.page.getByPlaceholder(/Search for procedures|Buscar trámites|Buscar/i).or(this.page.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i]')).first();
             await searchInput.waitFor({ state: 'visible', timeout: 10000 });
             await searchInput.fill(name);
@@ -802,6 +807,7 @@ export class ProceduresPage extends BasePage {
 
     async verifyProcedureInTable(name: string) {
         await test.step(`Verify procedure "${name}" is displayed in table`, async () => {
+            await this.ensureTableView();
             const row = this.tableBody.locator('tr').filter({ hasText: name }).first();
             await expect(row).toBeVisible({ timeout: 10000 });
         });
@@ -1008,7 +1014,7 @@ export class ProceduresPage extends BasePage {
      */
     async verifyProceduresHeadingInformation() {
         await test.step('Verify procedure header screen information: icon, name, type, status, actions menu', async () => {
-            await this.dismissToastOrModal();
+            await this.ensureTableView();
             const row = this.tableBody.locator('tr').first();
             await row.waitFor({ state: 'visible', timeout: 15000 });
 

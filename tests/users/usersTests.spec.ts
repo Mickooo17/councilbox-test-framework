@@ -9,7 +9,7 @@ f.test.describe('Users - Add User Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -118,7 +118,7 @@ f.test.describe('Users - Search Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -175,7 +175,7 @@ f.test.describe('Users - Validation Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -285,7 +285,7 @@ f.test.describe('Users - Edit User Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -517,7 +517,7 @@ f.test.describe('Users - Table Header & Display Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -545,7 +545,7 @@ f.test.describe('Users - Details Page Tests', () => {
         await homePage.validateHomePageIsOpened();
         await usersPage.dismissModal();
         await usersPage.selectQADevCompany();
-        await usersPage.page.waitForLoadState('networkidle');
+        await usersPage.page.waitForLoadState('domcontentloaded');
         await usersPage.navigateToUsers();
     });
 
@@ -556,18 +556,18 @@ f.test.describe('Users - Details Page Tests', () => {
     });
 
     f.test('The users page shows the "Activity" tab for users @XR-2999 @regression', async ({ usersPage }) => {
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
         await usersPage.verifyActivityTabDisplayed();
     });
 
     f.test('The user can modify the month on the "Activity" tab @XR-3000 @regression', async ({ usersPage }) => {
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
         await usersPage.clickActivityTabOnUserDetails();
         await usersPage.modifyMonthOnActivityTab();
     });
 
     f.test('On the users page, on the "Activity" tab, the user can hover over the charts @XR-3001 @regression', async ({ usersPage }) => {
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
         await usersPage.clickActivityTabOnUserDetails();
         await usersPage.hoverOverActivityChart();
     });
@@ -641,7 +641,7 @@ f.test.describe('Users - Details Page Tests', () => {
 
     f.test('A file with appointments for a specific user can be exported by the super administrator or administrator @OVAC-5294 @regression', async ({ usersPage, page }) => {
         // 1-4. Navigate to user details
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
 
         // 5. Navigate to Appointments tab
         const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$/i }).first();
@@ -729,7 +729,7 @@ f.test.describe('Users - Details Page Tests', () => {
         await usersPage.navigateToUsers();
 
         // 4. Click on desired user
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
 
         // 5. Click Appointments tab
         const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$|^CITAS$/i }).first();
@@ -759,7 +759,7 @@ f.test.describe('Users - Details Page Tests', () => {
     f.test('From the "Activity" tab, the user can access the satisfaction window @OVAC-5006 @regression', async ({ usersPage }) => {
         // 1-4. Navigate to Users and click on user profile
         await usersPage.navigateToUsers();
-        await usersPage.clickUserRow('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
 
         // 5. Click on Activity tab
         await usersPage.verifyActivityTabDisplayed();
@@ -772,8 +772,8 @@ f.test.describe('Users - Details Page Tests', () => {
     f.test('Verify User header screen information @OVAC-5182 @regression', async ({ usersPage }) => {
         // 1-3. Navigate to Users, open user profile, and verify header information
         await usersPage.navigateToUsers();
-        await usersPage.clickUserRow('Ammar Professional');
-        await usersPage.verifyUserHeaderScreenInformation('Ammar Professional');
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
+        await usersPage.verifyUserHeaderScreenInformation('AmmarProfi AmmarProfi');
     });
 
     f.test('The administrator can modify the role of a user @OVAC-5511 @regression', async ({ usersPage, request }) => {

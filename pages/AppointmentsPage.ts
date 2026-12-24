@@ -1498,7 +1498,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify "${optionName}" toggle is selectable on Configuration tab for appointment #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const label = this.page.getByText(optionPattern).first();
@@ -1553,7 +1553,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add participant "${participant.name} ${participant.surname}" on Prepare Participants tab`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addBtn = this.page.locator('#council-add-participant-button').or(
@@ -1600,7 +1600,7 @@ export class AppointmentsPage extends BasePage {
    */
   async addConsentAndContinueInPrepareTab(appointmentId: number | string, consentTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Add consent "${consentTitle}" on Prepare Consents tab and Continue`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addFab = this.page.locator('button[aria-label="Floating action button"], button[aria-label*="Add" i], button:has(.ri-add-line)').last();
@@ -1648,7 +1648,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add new document "${docTitle}" on Prepare Documentation tab`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
@@ -1696,7 +1696,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify Observations modal pops open automatically in live room for appointment #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
       const obsDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-root:visible')
         .filter({ hasText: /Observations|Observaciones/i })
         .first();
@@ -1790,7 +1790,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Verify duplicate attachment "${expectedFileToken}" is blocked on Prepare Documentation tab`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
@@ -1873,7 +1873,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Upload template "${templateName}" in Prepare Details Description field`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const uploadBtn = this.page.getByRole('button', { name: /Upload template|Subir plantilla/i }).first();
@@ -1897,7 +1897,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Upload template "${templateName}" inside Add consent form on Prepare Consents tab`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
@@ -1943,7 +1943,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyConfigurationSummaryOnPrepareReview(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify appointment configuration information on Prepare Review page #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       await expect(this.page.getByText(/Security|Seguridad/i).first()).toBeVisible({ timeout: 10000 });
@@ -1954,7 +1954,7 @@ export class AppointmentsPage extends BasePage {
   }
 
   private async openAssignedAgentDropdown(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
-    await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+    await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
     await this.dismissToastOrModal();
 
     const agentCombo = this.page.getByText(/Assigned agent|Agente asignado/i).first()
@@ -2008,7 +2008,7 @@ export class AppointmentsPage extends BasePage {
    */
   async cancelAppointmentFromPrepareHeaderMenu(appointmentId: number | string, observations: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Cancel appointment #${appointmentId} from Prepare header 3-dots menu`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const headerMenuBtn = this.page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
@@ -2275,7 +2275,7 @@ export class AppointmentsPage extends BasePage {
     await test.step('Verify Process icon and header on the processes list page', async () => {
       await this.dismissToastOrModal();
       await this.page.goto(resolveCompanyUrl(envConfig.defaults.companyId, 'managements'));
-      await this.page.waitForLoadState('networkidle');
+      await this.page.waitForLoadState('domcontentloaded');
       await this.dismissToastOrModal();
 
       // Assert Process navigation link / button with its icon is visible
@@ -2312,7 +2312,7 @@ export class AppointmentsPage extends BasePage {
         .first();
       await reviewOption.waitFor({ state: 'visible', timeout: 5000 });
       await reviewOption.click();
-      await this.page.waitForLoadState('networkidle');
+      await this.page.waitForLoadState('domcontentloaded');
       await this.page.waitForTimeout(1000);
 
       // Verify header elements in opened appointment screen
@@ -2642,7 +2642,7 @@ export class AppointmentsPage extends BasePage {
     procedureId: number = 3955
   ) {
     await publicPage.goto(`${resolveOriginUrl()}/appointmentform/new/company/${companyId}/procedure/${procedureId}/date`, {
-      waitUntil: 'networkidle',
+      waitUntil: 'domcontentloaded',
     });
 
     // Pick first available future date with slots
@@ -2744,7 +2744,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyProcedureDocCannotBeEditedInLiveRoom(appointmentId: number | string, procDocTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify procedure doc "${procDocTitle}" cannot be edited/deleted in live room #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const docTab = this.page.locator('button[aria-label="Documentation"], [role="tab"]').filter({ hasText: /Documentation|Documentación/i }).first()
@@ -2774,7 +2774,7 @@ export class AppointmentsPage extends BasePage {
    */
   async addNewDocumentationInLiveRoom(appointmentId: number | string, newDocTitle: string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Add new documentation "${newDocTitle}" inside live room #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const docTab = this.page.locator('button[aria-label="Documentation"], [role="tab"]').filter({ hasText: /Documentation|Documentación/i }).first()
@@ -2803,7 +2803,7 @@ export class AppointmentsPage extends BasePage {
    */
   async saveConfigurationChangesAndContinueToReview(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Toggle option and save Configuration changes via Continue for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const trialLabel = this.page.getByText(/Trial meeting|Cita de prueba/i).first();
@@ -2818,7 +2818,7 @@ export class AppointmentsPage extends BasePage {
       await this.page.waitForURL(/\/prepare\/review/i, { timeout: 15000 });
 
       // Reload configuration page to verify change persisted via Continue
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'domcontentloaded' });
       const persistedToggle = this.page.getByText(/Trial meeting|Cita de prueba/i).first()
         .locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]')
         .locator('input')
@@ -3004,7 +3004,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyParticipantsStepAppendsParticipantsToUrl(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify navigating from Details to Participants appends /participants for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
       await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/prepare/details$`, 'i'));
 
@@ -3030,7 +3030,7 @@ export class AppointmentsPage extends BasePage {
       await continueBtn.click();
       await this.page.waitForURL(/\/prepare\/consents/i, { timeout: 15000 });
 
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
       await expect(this.page.getByText(participant.email).first()).toBeVisible({ timeout: 10000 });
     });
   }
@@ -3070,7 +3070,7 @@ export class AppointmentsPage extends BasePage {
    */
   async sendReminderFromPrepareHeaderMenu(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Send reminder from Prepare header 3-dots menu for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/review`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const headerMenuBtn = this.page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
@@ -3104,7 +3104,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyAddConsentSideWindowInPrepareConsents(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify Add consent side window on Prepare Consents tab for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
@@ -3126,7 +3126,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyAdvanceWithoutConsentInPrepareFlow(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify advancing past Consents without adding consents for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       await this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }).first().click();
@@ -3145,7 +3145,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Add and edit FORM consent "${initialTitle}" -> "${updatedTitle}" for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
@@ -3226,7 +3226,7 @@ export class AppointmentsPage extends BasePage {
       await continueBtn.click();
       await this.page.waitForURL(/\/prepare\/configuration/i, { timeout: 15000 });
 
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
       await expect(this.page.getByText(docTitle).first()).toBeVisible({ timeout: 10000 });
     });
   }
@@ -3236,7 +3236,7 @@ export class AppointmentsPage extends BasePage {
    */
   async selectFullAndAutomaticRecordingInPrepareConfig(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Select Full and automatic recording on Prepare Configuration for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const recordingSelect = this.page.locator('input[type="select"]:visible').first();
@@ -3274,7 +3274,7 @@ export class AppointmentsPage extends BasePage {
    */
   async advanceFromConfigurationToReviewAndVerifySections(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Advance from Configuration to Review and verify Review sections for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/configuration`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const continueBtn = this.page.locator('#ordenDelDiaNext')
@@ -3297,7 +3297,7 @@ export class AppointmentsPage extends BasePage {
    */
   async verifyOvacLogoInLiveAdminHeader(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step(`Verify OVAC logo on right side of live admin header for #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
       const mainLogo = this.page.locator('img.App-logo-header-ui, img[alt="Main logo"]').first();
@@ -3334,7 +3334,7 @@ export class AppointmentsPage extends BasePage {
     companyId: number = envConfig.defaults.companyId
   ) {
     await test.step(`Send Support message with attachment from live room #${appointmentId}`, async () => {
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'networkidle' });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
       await this.page.waitForTimeout(500);
       await this.dismissToastOrModal();
       const blockingModal = this.page.locator('#modal.show, #modal:visible').first();
