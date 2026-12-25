@@ -508,4 +508,12 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
     f.test('The user can select the professional document signing method during appointments on the organization page @OVAC-5398 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyProfessionalSigningMethodSelection(envConfig.defaults.companyId);
     });
+
+    f.test('The user has the ability to edit the "Reminder of appointment to the designated professional" notification @OVAC-5630 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
+        await institutionsPage.verifyNotificationDefaultTemplateText(
+            /Reminder of appointment to the designated|Reminder.*professional|Recordatorio.*profesional|Reminder.*agent/i,
+            ['{{']
+        );
+    });
 });

@@ -2130,7 +2130,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyLeaveProcessHasNoConfirmationModal(envConfig.defaults.companyId);
   });
 
-  test('Join the meeting from the Appointments page across roles @OVAC-4950 @regression', async ({
+  test('Join the meeting from the Appointments page across roles and verify advance-open warning popup @OVAC-4950 @OVAC-5535 @regression', async ({
     appointmentsPage,
     homePage,
     request,
@@ -2248,5 +2248,69 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await expect(page).toHaveURL(/\/managements\/create|\/appointments\/.*\/create/i, { timeout: 15000 });
     const wizard = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
     await expect(wizard).toBeVisible({ timeout: 10000 });
+  });
+
+  test('Verify "Start video call" option is hidden in the process side menu for Agent role @OVAC-5552 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    await homePage.simulateUserRole('appointmentAgent');
+    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
+
+    const firstProcessRow = appointmentsPage.tableRows.first();
+    await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
+    const idMatch = (await firstProcessRow.innerText()).match(/\b(\d{5,6})\b/);
+    expect(idMatch, 'Expected Process ID in first row').toBeTruthy();
+    const processId = idMatch![1];
+
+    await page.goto(
+      `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${processId}/live`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await expect(page).toHaveURL(new RegExp(`/management/${processId}/live`, 'i'), { timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Start video call|Iniciar videollamada/i })).toHaveCount(0, { timeout: 5000 });
+  });
+
+  test('Verify Administrator and Professional roles can view appointments with Status, Period, Equalizer filters and search box @OVAC-5620 @OVAC-5623 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    // OVAC-5623: Administrator sees Dates/Period, Procedure, Entities, Professional (Users), Status, and text search
+    await homePage.simulateUserRole('admin');
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await expect(appointmentsPage.statusFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.periodFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.searchInput).toBeVisible({ timeout: 10000 });
+    await appointmentsPage.verifyTableFilterOptionsDisplayed();
+
+    // OVAC-5620: Professional sees Dates/Period, Procedure, Entities, Status, and text search (Users filter scoped to own appointments)
+    await homePage.simulateUserRole('professional');
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await expect(appointmentsPage.statusFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.periodFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.searchInput).toBeVisible({ timeout: 10000 });
+    const eqBtn = page.locator('button:has(.ri-equalizer-line)').first();
+    await eqBtn.click();
+    await expect(page.getByRole('combobox', { name: /procedures|trámites/i }).first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('combobox', { name: /Entities|Entidades/i }).first()).toBeVisible({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+  });
+
+  test('Verify that eligible roles can create new appointment via side panel @OVAC-5595 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    for (const role of ['admin', 'professional', 'calendarManager'] as const) {
+      await homePage.simulateUserRole(role);
+      await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+      const addFab = page.locator('#add-appointment-button, button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await expect(addFab).toBeVisible({ timeout: 10000 });
+      await addFab.click();
+      await expect(page).toHaveURL(/\/appointments\/one_on_one\/create/i, { timeout: 15000 });
+      await expect(page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last()).toBeVisible({ timeout: 10000 });
+    }
   });
 });

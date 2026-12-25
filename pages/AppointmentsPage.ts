@@ -3911,6 +3911,8 @@ export class AppointmentsPage extends BasePage {
 
       const openDialog = this.page.getByRole('dialog').filter({ hasText: /Open video room|Abrir sala|open the video room/i }).last();
       await expect(openDialog).toBeVisible({ timeout: 10000 });
+      // OVAC-5535: Verify advance-schedule warning alert is displayed when opening room before scheduled time
+      await expect(openDialog.getByRole('alert').or(openDialog.getByText(/scheduled to be held|programada para/i)).first()).toBeVisible({ timeout: 5000 });
       await expect(openDialog.getByRole('button', { name: /^Open$|^Abrir$/i }).first()).toBeVisible({ timeout: 5000 });
 
       await openDialog.getByRole('button', { name: /^Cancel$|^Cancelar$/i }).first().click();

@@ -260,4 +260,22 @@ f.test.describe('Documentation - Folder Management Tests', () => {
             }
         }
     });
+
+    f.test('Professionals can only download documents and "three dots" settings are hidden for them - Documentation @OVAC-5602 @regression', async ({ homePage, documentationPage, page }) => {
+        await homePage.simulateUserRole('professional');
+        await documentationPage.navigateToDocumentation();
+        await f.expect(page.locator('#CardsContainerBody')).toBeVisible({ timeout: 15000 });
+        await f.expect(page.locator('button[aria-label="Floating action button"]:visible, .MuiFab-root:visible, button:has(.ri-add-line):visible')).toHaveCount(0, { timeout: 5000 });
+
+        const fileMenuBtn = page.locator('#CardsContainerBody button:has(.ri-more-2-fill):visible, #CardsContainerBody button:has(.ri-more-2-line):visible').first();
+        if (await fileMenuBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+            await fileMenuBtn.scrollIntoViewIfNeeded();
+            await fileMenuBtn.click();
+            const popover = page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+            await f.expect(popover).toBeVisible({ timeout: 5000 });
+            await f.expect(popover).toContainText(/Download|Descargar/i);
+            await f.expect(popover).not.toContainText(/Delete|Eliminar|Rename|Renombrar|Move|Mover/i);
+            await page.keyboard.press('Escape');
+        }
+    });
 });
