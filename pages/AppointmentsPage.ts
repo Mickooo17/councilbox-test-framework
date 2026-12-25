@@ -4065,6 +4065,229 @@ export class AppointmentsPage extends BasePage {
       await expect(this.page.getByText(initialProcedureTitle, { exact: false }).first()).toBeVisible({ timeout: 10000 });
     });
   }
+
+  /**
+   * Searches participant by TIN on Prepare Participants tab (OVAC-5305).
+   */
+  async searchParticipantByTinInPrepareTab(
+    appointmentId: number | string,
+    targetTin: string,
+    targetName: string,
+    otherName: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Search participant by TIN "${targetTin}" on Prepare Participants tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const searchBox = this.page.getByRole('textbox', { name: /Search|Buscar/i }).or(this.page.locator('input[placeholder*="Search" i]')).first();
+      await searchBox.waitFor({ state: 'visible', timeout: 10000 });
+      await searchBox.fill(targetTin);
+      await this.page.waitForTimeout(800);
+
+      await expect(this.page.getByText(targetName, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(otherName, { exact: false })).toHaveCount(0, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Deletes an already added participant from Prepare Participants tab (OVAC-5302).
+   */
+  async deleteParticipantInPrepareTab(
+    appointmentId: number | string,
+    participantEmail: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Delete participant "${participantEmail}" on Prepare Participants tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const card = this.page.locator('div').filter({ hasText: participantEmail }).filter({ has: this.page.locator('button[aria-label="More actions"], button:has(.ri-more-2-fill)') }).last();
+      const moreBtn = card.locator('button[aria-label="More actions"], button:has(.ri-more-2-fill)').first();
+      await moreBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await moreBtn.click();
+
+      const deleteOpt = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/^Delete$|^Eliminar$|^Remove$/i)
+        .first();
+      await deleteOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await deleteOpt.click();
+
+      const confirmDlg = this.page.getByRole('dialog').filter({ hasText: /Delete|Eliminar|Remove|Confirm/i }).last();
+      if (await confirmDlg.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+        await confirmDlg.getByRole('button', { name: /^Delete$|^Eliminar$|^Accept$|^Aceptar$|^Confirm$/i }).last().click();
+      }
+
+      await expect(this.page.getByText(participantEmail)).toHaveCount(0, { timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies adding and opening Details/Edit for a participant inside Live Admin room (OVAC-5290).
+   */
+  async addAndOpenEditParticipantInLiveRoom(
+    appointmentId: number | string,
+    participant: { name: string; surname: string; email: string; dni: string; phone: string; zipcode: string },
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Add and open Edit/Details for participant "${participant.name}" in Live Admin room #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('button[aria-label="Actions"]:has(.ri-add-line), button:has(.ri-add-line)').first();
+      await addBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await addBtn.click();
+
+      const addPartOpt = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/Add participant|Añadir participante/i)
+        .first();
+      await addPartOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await addPartOpt.click();
+
+      const modal = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      await expect(modal).toBeVisible({ timeout: 10000 });
+
+      const dniInput = modal.getByRole('combobox', { name: /Identification No\.|Número de identificación/i })
+        .or(modal.getByRole('textbox', { name: /Identification No\.|Número de identificación/i }))
+        .first();
+      await dniInput.fill(participant.dni);
+      await modal.locator('#participant-name').fill(participant.name);
+      await modal.locator('#participant-surname').fill(participant.surname);
+      if (await modal.locator('#participant-zipcode').isVisible({ timeout: 2000 }).catch(() => false)) {
+        await modal.locator('#participant-zipcode').fill(participant.zipcode);
+      }
+      if (await modal.locator('#participant-phone').isVisible({ timeout: 2000 }).catch(() => false)) {
+        await modal.locator('#participant-phone').fill(participant.phone);
+      }
+      await modal.locator('#participant-email').fill(participant.email);
+
+      await modal.getByRole('button', { name: /^Save$|^Guardar$/i }).first().click();
+      await expect(modal).toBeHidden({ timeout: 10000 });
+      await expect(this.page.getByText(participant.email).first()).toBeVisible({ timeout: 10000 });
+
+      // Open More actions -> Details (Edit view) for a participant in Live Admin
+      const moreActions = this.page.locator('button[aria-label="More actions"]').first();
+      await moreActions.click();
+      const detailsOpt = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/^Details$|^Detalles$|^Edit$|^Editar$/i)
+        .first();
+      await detailsOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await detailsOpt.click();
+
+      const editDrawer = this.page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+      await expect(editDrawer).toBeVisible({ timeout: 10000 });
+      await expect(editDrawer.locator('#participant-name')).toBeVisible({ timeout: 5000 });
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies "Open Conversation" option is hidden in Live Admin when only one participant is present (OVAC-4938).
+   */
+  async verifyOpenConversationHiddenForSingleParticipantInLiveAdmin(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify "Open conversation" option is hidden for single participant in Live Admin #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const moreActions = this.page.locator('button[aria-label="More actions"]').first();
+      await moreActions.waitFor({ state: 'visible', timeout: 15000 });
+      await moreActions.click();
+
+      const menu = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible').last();
+      await expect(menu).toBeVisible({ timeout: 5000 });
+      await expect(menu).not.toContainText(/Open conversation|Abrir conversación/i);
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Opens Message drawer in Live Admin and sends a message to the participant (OVAC-4866).
+   */
+  async sendMessageToParticipantInLiveAdmin(appointmentId: number | string, messageText: string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Send message "${messageText}" to participant from Live Admin #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const msgBtn = this.page.locator('button[aria-label="Message"]').first();
+      await msgBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await msgBtn.click();
+
+      const drawer = this.page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+
+      const input = drawer.getByRole('textbox').or(drawer.locator('textarea, input:not([type="hidden"]), [contenteditable="true"]')).last();
+      await input.waitFor({ state: 'visible', timeout: 10000 });
+      await input.click();
+      await input.fill(messageText);
+
+      const sendBtn = drawer.getByRole('button').last();
+      await sendBtn.click();
+
+      await expect(drawer.getByText(messageText).first()).toBeVisible({ timeout: 10000 });
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies "Send to waiting room" is NOT present in Process Live participant actions menu (OVAC-5345).
+   */
+  async verifyNoWaitingRoomOptionInProcessLive(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify "Send to waiting room" is absent in Process Live participant menu', async () => {
+      await this.navigateToProcessesPage(companyId);
+      const firstRow = this.tableRows.first();
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+      const idMatch = (await firstRow.innerText()).match(/\b(\d{5,6})\b/);
+      expect(idMatch, 'Expected numeric Process ID in first row').toBeTruthy();
+
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${idMatch![1]}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const partTabBtn = this.page.getByRole('button', { name: /^Participant$|^Participante$/i }).first();
+      await partTabBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await partTabBtn.click();
+
+      const moreActions = this.page.locator('button[aria-label="More actions"]').first();
+      await moreActions.waitFor({ state: 'visible', timeout: 10000 });
+      await moreActions.click();
+
+      const menu = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible').last();
+      await expect(menu).toBeVisible({ timeout: 5000 });
+      await expect(menu).not.toContainText(/waiting room|sala de espera/i);
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies administrator can view participant information on a Completed appointment (OVAC-5386).
+   */
+  async verifyParticipantsInfoVisibleForCompletedAppointment(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify participant information is displayed for a Completed appointment', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.filterByStatus('Completed');
+
+      let firstRow = this.tableRows.first();
+      if (!(await firstRow.isVisible({ timeout: 5000 }).catch(() => false))) {
+        await this.filterByPeriod('This year');
+        firstRow = this.tableRows.first();
+      }
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+
+      const menuBtn = firstRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+
+      const participantsOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Participants$|^Participantes$/i)
+        .first();
+      await participantsOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await participantsOpt.click();
+
+      const drawer = this.page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+      await expect(drawer).toBeVisible({ timeout: 10000 });
+      await expect(drawer).toContainText(/List of attendees|Participants|Asistentes|Participantes/i);
+      await expect(drawer).toContainText(/TIN|Passport|DNI|E-mail|Mobile phone/i);
+      await this.page.keyboard.press('Escape');
+    });
+  }
 }
 
 

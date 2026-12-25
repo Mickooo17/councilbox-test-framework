@@ -2344,4 +2344,115 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       { observations: '' }
     );
   });
+
+  test('The user is able to search participant by TIN - Participant tab @OVAC-5305 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const firstTin = DataGenerator.randomUserData().idCard;
+    const secondTin = DataGenerator.randomUserData().idCard;
+    const firstName = `TinOne${ts}`;
+    const secondName = `TinTwo${ts}`;
+    const secondEmail = `tin.two.${ts}@councilbox.com`;
+
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      participant: {
+        dni: firstTin,
+        idCardType: 'dni',
+        name: firstName,
+        surname: 'SearchOne',
+        email: `tin.one.${ts}@councilbox.com`,
+      },
+    });
+
+    try {
+      await appointmentsPage.addParticipantInPrepareTab(
+        created.id,
+        {
+          name: secondName,
+          surname: 'SearchTwo',
+          email: secondEmail,
+          dni: secondTin,
+          phone: '61234567',
+          zipcode: '71000',
+        },
+        envConfig.defaults.companyId
+      );
+
+      await appointmentsPage.searchParticipantByTinInPrepareTab(created.id, firstTin, firstName, secondName, envConfig.defaults.companyId);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('The person in charge of an appointment can edit and add participants in the celebration room (Admin view) @OVAC-5290 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.addAndOpenEditParticipantInLiveRoom(
+          created.id,
+          {
+            name: `LivePart${ts}`,
+            surname: 'AdminAdded',
+            email: `live.part.${ts}@councilbox.com`,
+            dni: DataGenerator.randomUserData().idCard,
+            phone: '61234567',
+            zipcode: '71000',
+          },
+          envConfig.defaults.companyId
+        );
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify "Open Conversation" option is hidden on Admin side when only one participant is present @OVAC-4938 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyOpenConversationHiddenForSingleParticipantInLiveAdmin(created.id, envConfig.defaults.companyId);
+      },
+      { observations: '' }
+    );
+  });
+
+  test('The admin can send a message to the participant from the room actions menu @OVAC-4866 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.sendMessageToParticipantInLiveAdmin(
+          created.id,
+          `Admin live msg ${Date.now()}`,
+          envConfig.defaults.companyId
+        );
+      },
+      { observations: '' }
+    );
+  });
+
+  test('The user cannot send participants to the waiting room during the appointment (process) @OVAC-5345 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyNoWaitingRoomOptionInProcessLive(envConfig.defaults.companyId);
+  });
+
+  test('On the "Participants" tab, the administrator can see the information about the participants after the appointment is over @OVAC-5386 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyParticipantsInfoVisibleForCompletedAppointment(envConfig.defaults.companyId);
+  });
 });

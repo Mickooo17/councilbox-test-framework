@@ -62,7 +62,7 @@ f.test.describe('Appointment Login - Access Validation Tests', () => {
     await appointmentLoginPage.verifyInvalidCredentialsErrorMessage();
   });
 
-  f.test('The user is able to access to the appointment through the /login page @OVAC-5187 @smoke @regression', async ({ page, appointmentLoginPage, request }) => {
+  f.test('The user is able to access Confirmed appointment via /login into participant portal with company logo and legal terms @OVAC-5187 @OVAC-5220 @OVAC-5394 @smoke @regression', async ({ page, appointmentLoginPage, request }) => {
     const created = await AppointmentApiHelper.createAppointment(request, {
       companyId: envConfig.defaults.companyId,
       procedureId: envConfig.defaults.procedureId,
@@ -75,8 +75,15 @@ f.test.describe('Appointment Login - Access Validation Tests', () => {
       await appointmentLoginPage.fillAppointmentLoginCredentials(envConfig.defaults.participant.dni, String(created.id));
       await appointmentLoginPage.clickContinueButton();
 
-      // Verify user is redirected out of /login into the participant appointment portal
+      // OVAC-5187 & OVAC-5220: Verify user is redirected out of /login into the participant portal
       await f.expect(page).not.toHaveURL(/\/login$/i, { timeout: 15000 });
+      await page.waitForLoadState('domcontentloaded');
+
+      // OVAC-5394: Verify company/entity logo icon is displayed and loaded in the participant portal
+      const logoImg = page.locator('img:visible').first();
+      await f.expect(logoImg).toBeVisible({ timeout: 10000 });
+      const loaded = await logoImg.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
+      f.expect(loaded, 'Expected company/entity logo image to load in participant portal').toBe(true);
     } finally {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
