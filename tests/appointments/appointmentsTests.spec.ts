@@ -805,7 +805,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyBlockAccessOptionInProcessActionsMenu();
   });
 
-  test('Verify "Cancel" action availability and process cancellation functionality for Global Administrator role @OVAC-4977 @regression', async ({
+  test('Verify "Cancel" action availability and process cancellation functionality for Global Administrator role @OVAC-4977 @OVAC-5236 @regression', async ({
     appointmentsPage,
   }) => {
     // 1-2. Navigate to Appointments page
@@ -1797,7 +1797,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test("The user is able to save all changes by clicking on the 'Continue' button - Participant tab @OVAC-5118 @regression", async ({
+  test("The user is able to save all changes by clicking on the 'Continue' button - Participant tab @OVAC-5118 @OVAC-5067 @regression", async ({
     appointmentsPage,
     request,
   }) => {
@@ -1881,7 +1881,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test("The user is able to save all changes by clicking on the 'Continue' button - Documentation tab @OVAC-5177 @regression", async ({
+  test("The user is able to save all changes by clicking on the 'Continue' button - Documentation tab @OVAC-5177 @OVAC-5200 @regression", async ({
     appointmentsPage,
     request,
   }) => {
@@ -2312,5 +2312,36 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       await expect(page).toHaveURL(/\/appointments\/one_on_one\/create/i, { timeout: 15000 });
       await expect(page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last()).toBeVisible({ timeout: 10000 });
     }
+  });
+
+  test('Verify Navigation menu, Participants tab, and Documentation tab are on the right side - LIVE ADMIN @OVAC-5501 @OVAC-5538 @OVAC-5539 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyLiveAdminRightSideNavigationTabs(created.id, envConfig.defaults.companyId);
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify only procedures added during Live Admin can be removed from the Appointment - Multi procedure @OVAC-5609 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyOnlyLiveAddedProcedureCanBeRemoved(
+          created.id,
+          envConfig.defaults.procedureTitle,
+          '1REAL PROC',
+          envConfig.defaults.companyId
+        );
+      },
+      { observations: '' }
+    );
   });
 });

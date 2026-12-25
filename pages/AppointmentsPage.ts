@@ -3968,6 +3968,103 @@ export class AppointmentsPage extends BasePage {
       await this.page.keyboard.press('Escape');
     });
   }
+
+  /**
+   * Verifies Live Admin right-side navigation rail (Navigation menu, Participants tab, Documentation tab) (OVAC-5501, OVAC-5538, OVAC-5539).
+   */
+  async verifyLiveAdminRightSideNavigationTabs(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Live Admin navigation menu, Participants, and Documentation tabs are positioned on the right side for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const viewport = this.page.viewportSize() || { width: 1280, height: 720 };
+      const participantBtn = this.page.getByRole('button', { name: /^Participant$|^Participante$/i }).first();
+      const procedureBtn = this.page.getByRole('button', { name: /^Procedure$|^Trámite$/i }).first();
+      const documentationBtn = this.page.getByRole('button', { name: /^Documentation$|^Documentación$/i }).first();
+      const detailsBtn = this.page.getByRole('button', { name: /^Details$|^Detalles$/i }).first();
+
+      await expect(participantBtn).toBeVisible({ timeout: 15000 });
+      await expect(procedureBtn).toBeVisible({ timeout: 10000 });
+      await expect(documentationBtn).toBeVisible({ timeout: 10000 });
+      await expect(detailsBtn).toBeVisible({ timeout: 10000 });
+
+      const pBox = await participantBtn.boundingBox();
+      const prBox = await procedureBtn.boundingBox();
+      const dBox = await documentationBtn.boundingBox();
+      const dtBox = await detailsBtn.boundingBox();
+
+      expect(pBox && prBox && dBox && dtBox, 'Expected bounding boxes for all Live Admin navigation tabs').toBeTruthy();
+      for (const [label, box] of [['Participant', pBox!], ['Procedure', prBox!], ['Documentation', dBox!], ['Details', dtBox!]] as const) {
+        expect(box.x, `${label} tab should be positioned on the right side of the viewport`).toBeGreaterThan(viewport.width * 0.75);
+      }
+      expect(pBox!.y).toBeLessThan(prBox!.y);
+      expect(prBox!.y).toBeLessThan(dBox!.y);
+      expect(dBox!.y).toBeLessThan(dtBox!.y);
+
+      // Verify switching to Documentation and back to Participant works cleanly
+      await documentationBtn.click();
+      await expect(this.page.getByText(/Documentation|Documentación/i).first()).toBeVisible({ timeout: 5000 });
+      await participantBtn.click();
+      await expect(this.page.getByText(/TIN|DNI|Mobile phone|E-mail/i).first()).toBeVisible({ timeout: 5000 });
+    });
+  }
+
+  /**
+   * Adds a new procedure during Live Admin and verifies only the newly added procedure can be removed (OVAC-5609).
+   */
+  async verifyOnlyLiveAddedProcedureCanBeRemoved(
+    appointmentId: number | string,
+    initialProcedureTitle: string,
+    addedProcedureName: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Verify procedure "${addedProcedureName}" added in Live Admin can be removed while "${initialProcedureTitle}" stays locked for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const procedureTabBtn = this.page.getByRole('button', { name: /^Procedure$|^Trámite$/i }).first();
+      await procedureTabBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await procedureTabBtn.click();
+      await expect(this.page.getByText(initialProcedureTitle, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+      await this.page.waitForTimeout(500);
+
+      const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
+      await addProcBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await addProcBtn.click();
+
+      const procDialog = this.page.locator('.cbx-drawerPanel-block-open').filter({ hasText: /Procedures|Trámites/i }).last();
+      if (!(await procDialog.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await addProcBtn.click();
+      }
+      await expect(procDialog).toBeVisible({ timeout: 10000 });
+      await this.page.waitForTimeout(400);
+
+      const targetRow = procDialog.locator('tbody tr').filter({ hasText: addedProcedureName }).first();
+      await targetRow.waitFor({ state: 'visible', timeout: 10000 });
+      await targetRow.getByText(addedProcedureName, { exact: false }).first().click();
+
+      await procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+      await expect(procDialog).toHaveCount(0, { timeout: 15000 });
+
+      const addedChip = this.page.getByText(addedProcedureName, { exact: false }).first();
+      await expect(addedChip).toBeVisible({ timeout: 10000 });
+
+      // Remove the Live-added procedure via its remove icon or via '+' modal uncheck
+      const removeIcon = addedChip.locator('xpath=ancestor::div[1]').locator('button, [role="button"], .ri-close-line, .ri-close-circle-line, .ri-close-circle-fill').last();
+      if (await removeIcon.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await removeIcon.click({ force: true });
+      } else {
+        await addProcBtn.click();
+        await expect(procDialog).toBeVisible({ timeout: 10000 });
+        await procDialog.locator('tbody tr').filter({ hasText: addedProcedureName }).first().getByText(addedProcedureName, { exact: false }).first().click();
+        await procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+        await expect(procDialog).toHaveCount(0, { timeout: 15000 });
+      }
+
+      await expect(this.page.getByText(addedProcedureName, { exact: false })).toHaveCount(0, { timeout: 10000 });
+      await expect(this.page.getByText(initialProcedureTitle, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
 }
 
 

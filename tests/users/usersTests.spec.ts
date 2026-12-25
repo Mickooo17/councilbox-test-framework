@@ -848,4 +848,50 @@ f.test.describe('Users - Details Page Tests', () => {
             await usersPage.deleteUserByEmailViaApi(adminAgentUser.email).catch(() => {});
         }
     });
+
+    f.test('When a user clicks on the "Status" section for a canceled appointment on the Users page, the "Details" window appears @OVAC-5139 @regression', async ({ usersPage, page }) => {
+        await usersPage.navigateToUsers();
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
+
+        const appTab = page.locator('[role="tab"], .MuiTab-root, button').filter({ hasText: /^APPOINTMENTS$|^CITAS$/i }).first();
+        await appTab.waitFor({ state: 'visible', timeout: 10000 });
+        await appTab.click();
+        await page.waitForTimeout(1000);
+
+        // Select Canceled in Status filter so canceled appointments are shown
+        const statusCombo = page.getByRole('combobox', { name: /Status|Estado/i }).first();
+        if (await statusCombo.isVisible({ timeout: 5000 }).catch(() => false)) {
+            await statusCombo.locator('..').click({ force: true });
+            const canceledOpt = page.getByRole('option', { name: /Canceled|Cancelada/i }).or(page.locator('li').filter({ hasText: /Canceled|Cancelada/i })).first();
+            await canceledOpt.waitFor({ state: 'visible', timeout: 5000 });
+            await canceledOpt.click();
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(1000);
+        }
+
+        // Broaden Period filter if no canceled rows appear in default period
+        let canceledCell = page.locator('tbody tr').getByText(/Canceled|Cancelada/i).first();
+        if (!(await canceledCell.isVisible({ timeout: 3000 }).catch(() => false))) {
+            const periodCombo = page.getByRole('combobox', { name: /Period|Periodo/i }).first();
+            if (await periodCombo.isVisible({ timeout: 3000 }).catch(() => false)) {
+                await periodCombo.locator('..').click({ force: true });
+                const broaderOpt = page.locator('[role="option"], li').filter({ hasText: /This year|Este año|All|Todos|This month|Este mes/i }).last();
+                if (await broaderOpt.isVisible({ timeout: 3000 }).catch(() => false)) {
+                    await broaderOpt.click();
+                    await page.waitForTimeout(1500);
+                }
+            }
+            canceledCell = page.locator('tbody tr').getByText(/Canceled|Cancelada/i).first();
+        }
+
+        await canceledCell.waitFor({ state: 'visible', timeout: 10000 });
+        await canceledCell.click();
+
+        const detailsDialog = page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+        await f.expect(detailsDialog).toBeVisible({ timeout: 10000 });
+        await f.expect(detailsDialog).toContainText(/Details|Detalles/i);
+        await f.expect(detailsDialog).toContainText(/Canceled|Cancelada/i);
+        await f.expect(detailsDialog).toContainText(/Modified by|Modificado por/i);
+        await page.keyboard.press('Escape');
+    });
 });
