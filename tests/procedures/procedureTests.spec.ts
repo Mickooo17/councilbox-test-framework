@@ -1081,4 +1081,28 @@ test.describe('Procedures - Consents & Validation Tests', () => {
 
         await page.keyboard.press('Escape');
     });
+
+    test('Verify 2-column layout and tooltips in Configuration tab - Procedure flow @OVAC-4985 @OVAC-5022 @regression', async ({ proceduresPage, page }) => {
+        await page.goto(
+            `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/procedures/3955/configuration`,
+            { waitUntil: 'domcontentloaded' }
+        );
+        await proceduresPage.dismissToastOrModal();
+
+        // OVAC-4985: Verify 2-column layout inside Languages section (Español left of English on same horizontal row)
+        const esLabel = page.getByText(/^Español$/i).first();
+        const enLabel = page.getByText(/^English$/i).first();
+        await expect(esLabel).toBeVisible({ timeout: 15000 });
+        await expect(enLabel).toBeVisible({ timeout: 10000 });
+        const esBox = await esLabel.boundingBox();
+        const enBox = await enLabel.boundingBox();
+        expect(esBox && enBox, 'Expected bounding boxes for 2-column Configuration items').toBeTruthy();
+        expect(Math.abs(esBox!.y - enBox!.y), 'Expected Español and English on the same row in 2-column layout').toBeLessThan(20);
+        expect(esBox!.x, 'Expected Español in left column and English in right column').toBeLessThan(enBox!.x);
+
+        // OVAC-5022: Verify tooltips / help icons exist and respond on hover in Configuration tab
+        const helpIcons = page.locator('.ri-question-line:visible, .ri-information-line:visible, button[aria-label*="Help" i]:visible');
+        expect(await helpIcons.count(), 'Expected tooltip/help icons in Procedure Configuration tab').toBeGreaterThanOrEqual(2);
+        await helpIcons.first().hover();
+    });
 });

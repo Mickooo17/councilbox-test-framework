@@ -595,7 +595,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await appointmentsPage.verifyAlertIconHiddenForCanceledAppointments();
   });
 
-  test('Verify "Send notification" option is present in actions menu for Appointment Agent role in Confirmed and In Progress statuses @OVAC-4928 @regression', async ({
+  test('Verify "Send notification" option is present in actions menu for Appointment Agent role in Confirmed and In Progress statuses @OVAC-4928 @OVAC-4967 @regression', async ({
     appointmentsPage,
   }) => {
     // 1-3. Navigate to Appointments page
@@ -1346,7 +1346,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   };
 
-  test('Even if procedure is rigid, we should still be able to select "Trial meeting" option when creating the appointment @OVAC-5759 @regression', async ({
+  test('Even if procedure is rigid, we should still be able to select "Trial meeting" option when creating the appointment @OVAC-5759 @OVAC-5172 @regression', async ({
     appointmentsPage,
     proceduresPage,
     page,
@@ -2025,7 +2025,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('Verify user is able to add and remove procedures during appointment creation - Multi procedure @OVAC-5592 @OVAC-5594 @regression', async ({
+  test('Verify user is able to select, add, and delete procedures and see Details sections - Multi procedure @OVAC-5592 @OVAC-5594 @OVAC-5021 @OVAC-5100 @OVAC-5101 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2454,5 +2454,56 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
   }) => {
     await appointmentsPage.verifyParticipantsInfoVisibleForCompletedAppointment(envConfig.defaults.companyId);
+  });
+
+  test('Multi procedure: Verify Consents and Documentation tabs are grouped by procedure and +n is shown in grid @OVAC-5025 @OVAC-5023 @OVAC-5099 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    test.slow();
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `MultiGrp${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      participant: {
+        name: 'MultiProc',
+        surname: uniqueSurname,
+        email: `multi.proc.${ts}@councilbox.com`,
+      },
+    });
+
+    try {
+      await appointmentsPage.verifyMultiProcedureGroupingAndGridBadge(
+        created.id,
+        envConfig.defaults.procedureTitle,
+        '1REAL PROC',
+        uniqueSurname,
+        envConfig.defaults.companyId
+      );
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('Verify file/record number is displayed in the preview of appointment and process reports @OVAC-5113 @regression', async ({
+    appointmentsPage,
+    page,
+  }) => {
+    // 1. Verify Record number in Appointment preview
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await appointmentsPage.verifyRecordNumberInAppointmentPreview();
+
+    // 2. Verify Record number in Process preview drawer
+    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
+    const firstProcessRow = appointmentsPage.tableRows.first();
+    await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
+    await firstProcessRow.click();
+
+    const previewDrawer = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+    await expect(previewDrawer).toBeVisible({ timeout: 10000 });
+    await expect(previewDrawer).toContainText(/Record no\.|RECORD|Expediente/i);
+    await page.keyboard.press('Escape');
   });
 });

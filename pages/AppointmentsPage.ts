@@ -3559,8 +3559,20 @@ export class AppointmentsPage extends BasePage {
   ) {
     await test.step(`Add and remove procedure "${secondProcedureName}" on Prepare Details tab for #${appointmentId}`, async () => {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
-      await expect(this.page.getByRole('heading', { name: /Procedures|Trámites/i }).first()).toBeVisible({ timeout: 15000 });
+      const procHeading = this.page.getByRole('heading', { name: /Procedures|Trámites/i }).first();
+      await expect(procHeading).toBeVisible({ timeout: 15000 });
       await this.dismissToastOrModal();
+
+      // OVAC-5100: Verify Procedures, Basic data, and Other data sections are stacked vertically
+      const basicDataHeading = this.page.getByRole('heading', { name: /Basic data|Datos básicos/i }).first();
+      const otherDataHeading = this.page.getByText(/Other data|Otros datos/i).first();
+      await expect(basicDataHeading).toBeVisible({ timeout: 5000 });
+      await expect(otherDataHeading).toBeVisible({ timeout: 5000 });
+      const [pBox, bBox, oBox] = await Promise.all([procHeading.boundingBox(), basicDataHeading.boundingBox(), otherDataHeading.boundingBox()]);
+      if (pBox && bBox && oBox) {
+        expect(pBox.y).toBeLessThan(bBox.y);
+        expect(bBox.y).toBeLessThan(oBox.y);
+      }
 
       const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
       await addProcBtn.waitFor({ state: 'visible', timeout: 10000 });
@@ -4286,6 +4298,92 @@ export class AppointmentsPage extends BasePage {
       await expect(drawer).toContainText(/List of attendees|Participants|Asistentes|Participantes/i);
       await expect(drawer).toContainText(/TIN|Passport|DNI|E-mail|Mobile phone/i);
       await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Adds a second procedure on Prepare Details and verifies Consents grouping (OVAC-5025),
+   * Documentation grouping (OVAC-5023), and "+1" badge on the Appointments grid (OVAC-5099).
+   */
+  async verifyMultiProcedureGroupingAndGridBadge(
+    appointmentId: number | string,
+    firstProcedureName: string,
+    secondProcedureName: string,
+    searchToken: string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Verify multi-procedure grouping in Consents/Documentation and +1 grid badge for #${appointmentId}`, async () => {
+      // 1. Add second procedure on Prepare Details
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page.getByRole('heading', { name: /Procedures|Trámites/i }).first()).toBeVisible({ timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
+      await addProcBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await this.page.waitForTimeout(400);
+      await addProcBtn.click();
+
+      const procDialog = this.page.locator('.cbx-drawerPanel-block-open').filter({ hasText: /Procedures|Trámites/i }).last();
+      if (!(await procDialog.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await addProcBtn.click();
+      }
+      await expect(procDialog).toBeVisible({ timeout: 10000 });
+      await this.page.waitForTimeout(400);
+
+      const procRow = procDialog.locator('tbody tr').filter({ hasText: secondProcedureName }).first();
+      await procRow.waitFor({ state: 'visible', timeout: 10000 });
+      await procRow.getByText(secondProcedureName, { exact: false }).first().click();
+      await procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first().click();
+      await expect(procDialog).toHaveCount(0, { timeout: 15000 });
+
+      await expect(this.page.getByText(secondProcedureName, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+
+      // Persist multi-procedure change by advancing via Continue to Participants
+      await this.page.locator('#council-editor-next').or(this.page.getByRole('button', { name: /^Continue\b|^Continuar\b/i })).first().click();
+      await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/prepare/participants`, 'i'), { timeout: 15000 });
+
+      // 2. OVAC-5025: Verify Consents tab groups steps by both procedures
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+      await expect(this.page.getByRole('heading', { name: new RegExp(firstProcedureName, 'i') }).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByRole('heading', { name: new RegExp(secondProcedureName, 'i') }).first()).toBeVisible({ timeout: 10000 });
+
+      // 3. OVAC-5023: Verify Documentation tab groups documents by both procedures
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+      await expect(this.page.getByText(new RegExp(firstProcedureName, 'i')).first()).toBeVisible({ timeout: 10000 });
+      await expect(this.page.getByText(new RegExp(secondProcedureName, 'i')).first()).toBeVisible({ timeout: 10000 });
+
+      // 4. OVAC-5099: Verify "+1" indicator is displayed in the Appointments grid (ensure Procedure column is visible)
+      await this.navigateToAppointmentsPage(companyId);
+      const procColHeader = this.page.locator('thead th').filter({ hasText: /Procedure|Trámite/i }).first();
+      let toggledProcCol = false;
+      if (!(await procColHeader.isVisible({ timeout: 2000 }).catch(() => false))) {
+        const gearIcon = this.page.locator('th .ri-settings-4-line').first();
+        await gearIcon.waitFor({ state: 'visible', timeout: 10000 });
+        await gearIcon.click();
+        const procOpt = this.page.locator('[role="option"]:visible').filter({ hasText: /^Procedure$|^Trámite$/i }).first();
+        await procOpt.waitFor({ state: 'visible', timeout: 5000 });
+        await procOpt.click();
+        await this.page.keyboard.press('Escape');
+        await expect(procColHeader).toBeVisible({ timeout: 10000 });
+        toggledProcCol = true;
+      }
+
+      try {
+        await this.searchAppointment(searchToken);
+        const row = await this.getAppointmentRow(appointmentId);
+        await expect(row).toContainText(/\+1|and 1 more|y 1 m[aá]s/i, { timeout: 10000 });
+      } finally {
+        if (toggledProcCol) {
+          const gearIcon = this.page.locator('th .ri-settings-4-line').first();
+          if (await gearIcon.isVisible({ timeout: 3000 }).catch(() => false)) {
+            await gearIcon.click();
+            await this.page.locator('[role="option"]:visible').filter({ hasText: /^Procedure$|^Trámite$/i }).first().click().catch(() => {});
+            await this.page.keyboard.press('Escape').catch(() => {});
+          }
+        }
+      }
     });
   }
 }
