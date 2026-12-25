@@ -3917,6 +3917,55 @@ export class AppointmentsPage extends BasePage {
       await expect(openDialog).toBeHidden({ timeout: 10000 });
     });
   }
+
+  /**
+   * Opens Prepare Consents -> "+" -> Signature consent and enables "Requires an agent's signature" toggle (OVAC-5507).
+   */
+  async verifyRequiresAgentSignatureInAppointmentConsents(
+    appointmentId: number | string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Verify "Requires an agent's signature" checkbox/toggle in Signature consent for appointment #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/consents`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 10000 });
+      await addFab.click();
+      await this.page.waitForTimeout(500);
+
+      const typePicker = this.page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+      await expect(typePicker).toBeVisible({ timeout: 10000 });
+      const sigCard = typePicker.getByText(/Request the signature of one or more PDF|Solicitar la firma/i).first();
+      await sigCard.waitFor({ state: 'visible', timeout: 10000 });
+      await sigCard.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
+
+      const editorDrawer = this.page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+      const agentSigLabel = editorDrawer.getByText(/Requires an agent's signature|Requires the signature of the professional|Requiere la firma del/i).first();
+      await expect(agentSigLabel).toBeVisible({ timeout: 10000 });
+
+      const toggleContainer = agentSigLabel.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]');
+      const toggle = toggleContainer.locator('input[type="checkbox"], input[role="switch"]').first();
+      await expect(toggle).toBeAttached({ timeout: 5000 });
+      await expect(toggle).toBeEnabled({ timeout: 5000 });
+
+      const before = await toggle.isChecked();
+      await toggle.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
+      await expect(toggle).toBeChecked({ checked: !before, timeout: 5000 });
+      if (before) {
+        await toggle.evaluate(el => (el as HTMLElement).click());
+        await expect(toggle).toBeChecked({ timeout: 5000 });
+      }
+
+      await this.page.keyboard.press('Escape');
+    });
+  }
 }
 
 

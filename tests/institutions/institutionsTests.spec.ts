@@ -318,7 +318,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
         await institutionsPage.verifyNotificationDefaultTemplateText('Meeting created|Reunión creada|Cita creada', ['{{', 'dateTime', 'councilId']);
     });
 
-    f.test('Verify Consumptions tab is refined and contains Role, Storage and External Services sections @OVAC-5377 @regression', async ({ institutionsPage }) => {
+    f.test('Verify Consumptions tab is refined and contains Role (total vs max users), Storage and External Services sections @OVAC-5377 @OVAC-5376 @regression', async ({ institutionsPage }) => {
         // 1-3. Open Organization settings and verify Consumptions section cards, Roles & Date filter
         await institutionsPage.verifyConsumptionsSectionRefined(envConfig.defaults.companyId);
     });
@@ -503,5 +503,9 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
 
     f.test('Verify order of location data input fields in Location block for an organization @OVAC-5108 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyLocationBlockFieldsOrder(envConfig.defaults.companyId);
+    });
+
+    f.test('The user can select the professional document signing method during appointments on the organization page @OVAC-5398 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyProfessionalSigningMethodSelection(envConfig.defaults.companyId);
     });
 });

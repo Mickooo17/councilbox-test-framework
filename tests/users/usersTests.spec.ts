@@ -823,4 +823,29 @@ f.test.describe('Users - Details Page Tests', () => {
             await usersPage.deleteUserByEmailViaApi(agentUser.email).catch(() => {});
         }
     });
+
+    f.test('The user has the ability to create a new user with the Administrator-Professional (Admin agent) role @OVAC-5427 @regression', async ({ usersPage }) => {
+        await usersPage.navigateToUsers();
+        await usersPage.clickAddUser();
+
+        const adminAgentUser = DataGenerator.randomUserData();
+        const fullName = `${adminAgentUser.name} ${adminAgentUser.surname}`;
+
+        try {
+            await usersPage.fillUserForm(adminAgentUser);
+            await usersPage.selectLanguage('Español');
+            await usersPage.selectRoleInAddUser('Admin agent');
+            await usersPage.clickContinue();
+            await usersPage.assignInstitutionInStep2();
+            await usersPage.submitAddUserStep2();
+            await usersPage.verifyUserCreatedAlert();
+
+            await usersPage.searchUser(adminAgentUser.email);
+            await usersPage.verifyUserInTable(fullName);
+            await usersPage.deleteUser(fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await usersPage.deleteUserByEmailViaApi(adminAgentUser.email).catch(() => {});
+        }
+    });
 });

@@ -130,25 +130,30 @@ export class HomePage extends BasePage {
   async simulateUserRole(role: 'professional' | 'appointmentAgent' | 'calendarManager' | 'admin' | 'superadmin') {
     await test.step(`Simulate user role as "${role}" via GraphQL interception`, async () => {
       await this.page.route('**/graphql', async route => {
-        const postData = route.request().postDataJSON();
-        if (postData?.operationName === 'Me') {
-          const response = await route.fetch();
-          const json = await response.json();
-          if (json?.data?.me) {
-            json.data.me.roles = role;
+        try {
+          const postData = route.request().postDataJSON();
+          if (postData?.operationName === 'Me') {
+            const response = await route.fetch();
+            const json = await response.json();
+            if (json?.data?.me) {
+              json.data.me.roles = role;
+            }
+            await route.fulfill({ json });
+          } else if (postData?.operationName === 'UserCompanies') {
+            const response = await route.fetch();
+            const json = await response.json();
+            if (json?.data?.paginatedUserCompanies?.list) {
+              json.data.paginatedUserCompanies.list.forEach((item: any) => {
+                item.role = role;
+              });
+            }
+            await route.fulfill({ json });
+          } else {
+            await route.continue();
           }
-          await route.fulfill({ json });
-        } else if (postData?.operationName === 'UserCompanies') {
-          const response = await route.fetch();
-          const json = await response.json();
-          if (json?.data?.paginatedUserCompanies?.list) {
-            json.data.paginatedUserCompanies.list.forEach((item: any) => {
-              item.role = role;
-            });
-          }
-          await route.fulfill({ json });
-        } else {
-          await route.continue();
+        } catch {
+          // Ignore disposed/aborted responses during page navigation or test teardown
+          await route.abort().catch(() => {});
         }
       });
       await this.page.reload({ waitUntil: 'domcontentloaded' });

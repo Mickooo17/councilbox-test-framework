@@ -1042,4 +1042,43 @@ test.describe('Procedures - Consents & Validation Tests', () => {
     test('Verify document types are displayed as selection buttons with their corresponding tooltips @OVAC-5103 @regression', async ({ proceduresPage }) => {
         await proceduresPage.verifyDocumentationFolderTypesAndTooltips(3955, envConfig.defaults.companyId);
     });
+
+    test('When creating/editing procedure, on the Consents tab, the professional can mark "Requires the signature of the professional" for signature consent @OVAC-5506 @regression', async ({ proceduresPage, page }) => {
+        await page.goto(
+            `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/procedures/3955/consents`,
+            { waitUntil: 'domcontentloaded' }
+        );
+        await proceduresPage.dismissToastOrModal();
+
+        const addFab = page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+        await addFab.waitFor({ state: 'visible', timeout: 15000 });
+        await addFab.click();
+        await page.waitForTimeout(500);
+
+        const typePicker = page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+        await expect(typePicker).toBeVisible({ timeout: 10000 });
+        const sigCard = typePicker.getByText(/Request the signature of one or more PDF|Solicitar la firma/i).first();
+        await sigCard.waitFor({ state: 'visible', timeout: 10000 });
+        await sigCard.evaluate(el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            (el as HTMLElement).click();
+        });
+
+        const editorDrawer = page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+        const agentSigLabel = editorDrawer.getByText(/Requires an agent's signature|Requires the signature of the professional|Requiere la firma del/i).first();
+        await expect(agentSigLabel).toBeVisible({ timeout: 10000 });
+
+        const toggleContainer = agentSigLabel.locator('xpath=ancestor::div[.//input[@type="checkbox" or @role="switch"]][1]');
+        const toggle = toggleContainer.locator('input[type="checkbox"], input[role="switch"]').first();
+        await expect(toggle).toBeAttached({ timeout: 5000 });
+        await expect(toggle).toBeEnabled({ timeout: 5000 });
+
+        const before = await toggle.isChecked();
+        await toggle.click({ force: true });
+        await expect(toggle).toBeChecked({ checked: !before, timeout: 5000 });
+        await toggle.click({ force: true });
+        await expect(toggle).toBeChecked({ checked: before, timeout: 5000 });
+
+        await page.keyboard.press('Escape');
+    });
 });

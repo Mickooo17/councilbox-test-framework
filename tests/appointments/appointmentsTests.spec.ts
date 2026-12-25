@@ -1759,7 +1759,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   };
 
-  test('Test all columns on the Appointments page: Date, Ref, External ID, Attendees, Procedures, Documents, Professional, Entity, Attendance, Type, Status, Resolution Status, and Actions @OVAC-4949 @regression', async ({
+  test('Test all columns on the Appointments page: Date, Ref, External ID, Attendees, Procedures, Documents, Professional, Entity, Attendance, Type, Status, Resolution Status, and Actions @OVAC-4949 @OVAC-5513 @regression', async ({
     appointmentsPage,
   }) => {
     await appointmentsPage.verifyAllColumnsAndToggleVisibility(envConfig.defaults.companyId);
@@ -2171,5 +2171,82 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     } finally {
       await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
     }
+  });
+
+  test('When creating appointments, on the Consents tab, the professional can mark "Requires the signature of the professional" for signature consent @OVAC-5507 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyRequiresAgentSignatureInAppointmentConsents(created.id, envConfig.defaults.companyId);
+    });
+  });
+
+  test('Appointments can be created using the "Calendar manager" role @OVAC-5216 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    await homePage.simulateUserRole('calendarManager');
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+
+    const addFab = page.locator('#add-appointment-button, button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+    await expect(addFab).toBeVisible({ timeout: 10000 });
+    await addFab.click();
+
+    await expect(page).toHaveURL(/\/appointments\/one_on_one\/create/i, { timeout: 15000 });
+    const wizard = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+    await expect(wizard).toBeVisible({ timeout: 10000 });
+    await expect(wizard).toContainText(/New appointment|Nueva cita/i);
+  });
+
+  test('Appointments can be rescheduled/canceled using the "Calendar manager" role @OVAC-5213 @regression', async ({
+    homePage,
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `CalMgr${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      participant: {
+        name: 'CalMgr',
+        surname: uniqueSurname,
+        email: `cal.mgr.${ts}@councilbox.com`,
+      },
+    });
+
+    let canceled = false;
+    try {
+      await homePage.simulateUserRole('calendarManager');
+      await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+      await appointmentsPage.searchAppointment(uniqueSurname);
+      await appointmentsPage.openRescheduleAppointmentModal(created.id);
+      await appointmentsPage.verifyCancelActionAndCancelAppointment(created.id, `Canceled by Calendar manager ${ts}`);
+      canceled = true;
+    } finally {
+      if (!canceled) {
+        await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+      }
+    }
+  });
+
+  test('Verify that Calendar manager role can create new processes @OVAC-5369 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    await homePage.simulateUserRole('calendarManager');
+    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
+
+    const addFab = page.locator('#add-appointment-button, button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+    await expect(addFab).toBeVisible({ timeout: 10000 });
+    await addFab.click();
+
+    await expect(page).toHaveURL(/\/managements\/create|\/appointments\/.*\/create/i, { timeout: 15000 });
+    const wizard = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+    await expect(wizard).toBeVisible({ timeout: 10000 });
   });
 });

@@ -781,9 +781,10 @@ export class InstitutionsPage extends BasePage {
             await expect(this.page.getByText(/Autofirma/i).first()).toBeVisible({ timeout: 10000 });
             await expect(this.page.getByText(/Biometry|Biometría/i).first()).toBeVisible({ timeout: 10000 });
 
-            // Roles consumption section (Admin agent, Global administrator, Kiosk)
+            // Roles consumption section (Global administrator, Kiosk) with total vs maximum users ratio (OVAC-5376)
             await expect(this.page.getByText(/^Roles$/i).first()).toBeVisible({ timeout: 10000 });
             await expect(this.page.getByText(/Global administrator|Admin agent|Administrador global|Agente administrador/i).first()).toBeVisible({ timeout: 10000 });
+            await expect(this.page.locator('text=/\\/\\d+/').first()).toBeVisible({ timeout: 5000 });
 
             // Date filter selector in Consumptions
             const dateCombo = this.page.getByRole('combobox', { name: /^Date$|^Fecha$/i }).first();
@@ -1347,6 +1348,42 @@ export class InstitutionsPage extends BasePage {
                 'Latitude',
                 'Longitude',
             ]);
+        });
+    }
+
+    /**
+     * Verifies professional document signing methods can be selected on the organization page (OVAC-5398).
+     */
+    async verifyProfessionalSigningMethodSelection(_companyId: number = envConfig.defaults.companyId) {
+        await test.step(`Verify professional document signing methods on company #${_companyId} settings`, async () => {
+            await this.openCompanySettingsSection(/^General$/i, /^Details$|^Detalles$/i);
+
+            const profSigHeading = this.page.getByText(/Signatures available for the professional|Firmas disponibles para el profesional/i).first();
+            await profSigHeading.scrollIntoViewIfNeeded();
+            await expect(profSigHeading).toBeVisible({ timeout: 15000 });
+
+            // Scope checkboxes strictly to those following the "Signatures available for the professional" heading
+            const profCheckboxes = profSigHeading.locator('xpath=following::input[@type="checkbox"]');
+            const count = await profCheckboxes.count();
+            expect(count, 'Expected selectable signing method checkboxes under Signatures available for the professional').toBeGreaterThanOrEqual(2);
+
+            const profSigCard = profSigHeading.locator('xpath=ancestor::div[.//input[@type="checkbox"]][1]');
+            await expect(profSigCard.getByText(/Uanataca/i).last()).toBeVisible({ timeout: 5000 });
+            await expect(profSigCard.getByText(/AutoFirma/i).last()).toBeVisible({ timeout: 5000 });
+
+            // If editable (ROOT role), toggle and restore without saving; for Global administrator verify configured checkboxes exist
+            const enabledCb = profSigHeading.locator('xpath=following::input[@type="checkbox" and not(@disabled)]').first();
+            if (await enabledCb.count() > 0) {
+                const initialChecked = await enabledCb.isChecked();
+                await enabledCb.click({ force: true });
+                expect(await enabledCb.isChecked()).toBe(!initialChecked);
+                await enabledCb.click({ force: true });
+                expect(await enabledCb.isChecked()).toBe(initialChecked);
+            } else {
+                const checkedCount = await profSigHeading.locator('xpath=following::input[@type="checkbox" and @checked]').count();
+                const anyChecked = checkedCount > 0 || (await profCheckboxes.nth(0).isChecked()) || (await profCheckboxes.nth(1).isChecked());
+                expect(anyChecked, 'Expected at least one configured professional signing method').toBe(true);
+            }
         });
     }
 }
