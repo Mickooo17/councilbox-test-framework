@@ -798,4 +798,29 @@ f.test.describe('Users - Details Page Tests', () => {
             await usersPage.deleteUserByEmailViaApi(userData.email).catch(() => {});
         }
     });
+
+    f.test('The user is able to create a new user with the "Appointment Agent" (Agent) role @OVAC-5011 @regression', async ({ usersPage }) => {
+        await usersPage.navigateToUsers();
+        await usersPage.clickAddUser();
+
+        const agentUser = DataGenerator.randomUserData();
+        const fullName = `${agentUser.name} ${agentUser.surname}`;
+
+        try {
+            await usersPage.fillUserForm(agentUser);
+            await usersPage.selectLanguage('Español');
+            await usersPage.selectRoleInAddUser('Agent');
+            await usersPage.clickContinue();
+            await usersPage.assignInstitutionInStep2();
+            await usersPage.submitAddUserStep2();
+            await usersPage.verifyUserCreatedAlert();
+
+            await usersPage.searchUser(agentUser.email);
+            await usersPage.verifyUserInTable(fullName);
+            await usersPage.deleteUser(fullName);
+            await usersPage.verifyUserDeletedAlert();
+        } finally {
+            await usersPage.deleteUserByEmailViaApi(agentUser.email).catch(() => {});
+        }
+    });
 });

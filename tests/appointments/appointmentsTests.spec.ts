@@ -2093,4 +2093,83 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       await appointmentsPage.verifyAdminNewAppointmentWizardAndLiveStartReady(created.id, envConfig.defaults.companyId);
     });
   });
+
+  test('Verify adding professional via "+" button in participants section @OVAC-4931 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.addAgentInLiveAdminParticipants(
+          created.id,
+          'AmmarProfi AmmarProfi',
+          envConfig.defaults.companyId
+        );
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify that the professional is getting confirmation modal when he wants to leave the video appointment @OVAC-5081 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyLeaveVideoAppointmentShowsConfirmationModal(created.id, envConfig.defaults.companyId);
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify that the professional is not getting the confirmation modal when he wants to leave the Process @OVAC-5082 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyLeaveProcessHasNoConfirmationModal(envConfig.defaults.companyId);
+  });
+
+  test('Join the meeting from the Appointments page across roles @OVAC-4950 @regression', async ({
+    appointmentsPage,
+    homePage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `JoinRole${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      observations: '',
+      participant: {
+        name: 'RoleJoin',
+        surname: uniqueSurname,
+        email: `role.join.${ts}@councilbox.com`,
+      },
+    });
+
+    try {
+      // 1. As Global administrator (real role): verify appointment appears on Appointments and Live room opens ready to start
+      await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+      await appointmentsPage.searchAppointment(uniqueSurname);
+      await expect(await appointmentsPage.getAppointmentRow(created.id)).toBeVisible({ timeout: 10000 });
+      await appointmentsPage.openLiveRoomAndVerifyStartButton(created.id, envConfig.defaults.companyId);
+
+      // 2. As Professional (Agent with video attention): verify OPEN button & "Open video room" modal on Appointments row
+      await homePage.simulateUserRole('professional');
+      await appointmentsPage.joinMeetingFromAppointmentsPage(created.id, uniqueSurname, envConfig.defaults.companyId);
+
+      // 3. Verify Admin and Calendar Manager can also access the appointment on Appointments page
+      for (const role of ['admin', 'calendarManager'] as const) {
+        await homePage.simulateUserRole(role);
+        await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+        await appointmentsPage.searchAppointment(uniqueSurname);
+        const row = await appointmentsPage.getAppointmentRow(created.id);
+        await expect(row).toBeVisible({ timeout: 10000 });
+      }
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
 });

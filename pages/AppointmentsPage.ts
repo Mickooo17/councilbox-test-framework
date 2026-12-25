@@ -3781,6 +3781,142 @@ export class AppointmentsPage extends BasePage {
       await expect(startBtn).toBeEnabled({ timeout: 5000 });
     });
   }
+
+  /**
+   * Adds a second professional/agent via the "+" -> "Add agent" menu on Live Admin Participants tab (OVAC-4931).
+   */
+  async addAgentInLiveAdminParticipants(
+    appointmentId: number | string,
+    agentName: string = 'AmmarProfi AmmarProfi',
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Add agent "${agentName}" via "+" button on Live Admin Participants tab for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('button[aria-label="Actions"]:has(.ri-add-line), button:has(.ri-add-line)').first();
+      await addBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await addBtn.click();
+
+      const addAgentOpt = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/Add agent|Añadir agente|Add professional|Añadir profesional/i)
+        .first();
+      await addAgentOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await addAgentOpt.click();
+
+      const selectDialog = this.page.getByRole('dialog').filter({ hasText: /Select agent|Seleccionar agente|Select professional/i }).last();
+      await expect(selectDialog).toBeVisible({ timeout: 10000 });
+
+      const agentRow = selectDialog.locator('tbody tr').filter({ hasText: agentName }).first();
+      await agentRow.waitFor({ state: 'visible', timeout: 10000 });
+      await agentRow.getByText(agentName, { exact: false }).first().click();
+
+      const continueBtn = selectDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
+      await continueBtn.click();
+      await expect(selectDialog).toBeHidden({ timeout: 15000 });
+
+      await expect(this.page.getByText(agentName, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies leaving a Video appointment displays the Exit confirmation modal (OVAC-5081).
+   */
+  async verifyLeaveVideoAppointmentShowsConfirmationModal(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Exit confirmation modal when leaving Video appointment #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const leaveBtn = this.page.locator('#cbx-header-third-button-user').first();
+      await leaveBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await leaveBtn.click();
+
+      const exitDialog = this.page.getByRole('dialog').filter({ hasText: /Exit|Salir|leave the appointment|abandonar/i }).last();
+      await expect(exitDialog).toBeVisible({ timeout: 10000 });
+
+      // Clicking Cancel keeps user inside the Live room
+      const cancelBtn = exitDialog.getByRole('button', { name: /^Cancel$|^Cancelar$/i }).first();
+      await cancelBtn.click();
+      await expect(exitDialog).toBeHidden({ timeout: 10000 });
+      await expect(this.page).toHaveURL(new RegExp(`/council/${appointmentId}/live`, 'i'));
+
+      // Clicking Leave -> Accept exits back to Appointments
+      await leaveBtn.click();
+      await expect(exitDialog).toBeVisible({ timeout: 10000 });
+      const acceptBtn = exitDialog.getByRole('button', { name: /^Accept$|^Aceptar$|^Exit$|^Salir$/i }).first();
+      await acceptBtn.click();
+      await expect(this.page).not.toHaveURL(new RegExp(`/council/${appointmentId}/live`, 'i'), { timeout: 15000 });
+    });
+  }
+
+  /**
+   * Verifies leaving an In-progress Process room does NOT display a confirmation modal and redirects directly back (OVAC-5082).
+   */
+  async verifyLeaveProcessHasNoConfirmationModal(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify leaving a Process room redirects directly without confirmation modal', async () => {
+      await this.navigateToProcessesPage(companyId);
+
+      const firstProcessRow = this.tableRows.first();
+      await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
+      const rowText = await firstProcessRow.innerText();
+      const idMatch = rowText.match(/\b(\d{5,6})\b/);
+      expect(idMatch, `Expected numeric Process ID in first row text: "${rowText}"`).toBeTruthy();
+      const processId = idMatch![1];
+
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${processId}/live`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page).toHaveURL(new RegExp(`/management/${processId}/live`, 'i'), { timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      const leaveBtn = this.page.locator('#cbx-header-third-button-user').first();
+      await leaveBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await leaveBtn.click();
+
+      // Should redirect immediately to /managements with NO Exit confirmation dialog
+      await expect(this.page).toHaveURL(new RegExp(`/company/${companyId}/managements`, 'i'), { timeout: 15000 });
+      const exitDialog = this.page.getByRole('dialog').filter({ hasText: /Exit|Salir|leave the appointment|abandonar/i });
+      await expect(exitDialog).toHaveCount(0, { timeout: 3000 });
+    });
+  }
+
+  /**
+   * Opens the Live Admin room URL for an appointment and verifies START APPOINTMENT is visible.
+   */
+  async openLiveRoomAndVerifyStartButton(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Open Live room for appointment #${appointmentId} and verify START APPOINTMENT button`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+      const startBtn = this.page.locator('#cbx-header-button-logout')
+        .or(this.page.getByRole('button', { name: /Start appointment|Iniciar cita/i }))
+        .first();
+      await expect(startBtn).toBeVisible({ timeout: 15000 });
+    });
+  }
+
+  /**
+   * Verifies joining/opening a meeting from the Appointments page (OPEN button + "Open video room" dialog) and Live room load (OVAC-4950).
+   */
+  async joinMeetingFromAppointmentsPage(
+    appointmentId: number | string,
+    searchToken: string = String(appointmentId),
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Verify OPEN button and "Open video room" modal for #${appointmentId} on Appointments page`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.searchAppointment(searchToken);
+
+      const row = await this.getAppointmentRow(appointmentId);
+      const openBtn = row.getByRole('button', { name: /^Open$|^Abrir$/i }).first();
+      await openBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await openBtn.click();
+
+      const openDialog = this.page.getByRole('dialog').filter({ hasText: /Open video room|Abrir sala|open the video room/i }).last();
+      await expect(openDialog).toBeVisible({ timeout: 10000 });
+      await expect(openDialog.getByRole('button', { name: /^Open$|^Abrir$/i }).first()).toBeVisible({ timeout: 5000 });
+
+      await openDialog.getByRole('button', { name: /^Cancel$|^Cancelar$/i }).first().click();
+      await expect(openDialog).toBeHidden({ timeout: 10000 });
+    });
+  }
 }
 
 
