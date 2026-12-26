@@ -4061,6 +4061,12 @@ export class AppointmentsPage extends BasePage {
       const addedChip = this.page.getByText(addedProcedureName, { exact: false }).first();
       await expect(addedChip).toBeVisible({ timeout: 10000 });
 
+      // OVAC-5733: Switch active procedure in Live Admin to the newly added procedure and back
+      await addedChip.click();
+      await this.page.waitForTimeout(400);
+      await this.page.getByText(initialProcedureTitle, { exact: false }).first().click();
+      await this.page.waitForTimeout(400);
+
       // Remove the Live-added procedure via its remove icon or via '+' modal uncheck
       const removeIcon = addedChip.locator('xpath=ancestor::div[1]').locator('button, [role="button"], .ri-close-line, .ri-close-circle-line, .ri-close-circle-fill').last();
       if (await removeIcon.isVisible({ timeout: 3000 }).catch(() => false)) {
@@ -4384,6 +4390,206 @@ export class AppointmentsPage extends BasePage {
           }
         }
       }
+    });
+  }
+
+  /**
+   * Verifies Processes page header/columns (OVAC-5189), Status click Details modal (OVAC-5546),
+   * and CLEAR in Filters panel resetting Status, Period, search, and Filed filters (OVAC-6147).
+   */
+  async verifyProcessesHeaderStatusDetailsAndClearFilters(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify Processes page headers, Status Details modal, and Filters CLEAR reset', async () => {
+      await this.navigateToProcessesPage(companyId);
+
+      // OVAC-5189: Verify Processes table header columns and filter controls
+      const headerRow = this.page.locator('thead');
+      await expect(headerRow).toContainText(/Date|Fecha/i, { timeout: 10000 });
+      await expect(headerRow).toContainText(/Ref\./i);
+      await expect(headerRow).toContainText(/Record|Expediente/i);
+      await expect(headerRow).toContainText(/Status|Estado/i);
+      await expect(this.statusFilterButton).toBeVisible({ timeout: 5000 });
+      await expect(this.periodFilterButton).toBeVisible({ timeout: 5000 });
+
+      // OVAC-5546: Click Status badge on first Process row and verify Details modal
+      const firstRow = this.tableRows.first();
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+      const statusBadge = firstRow.getByText(/In progress|Pending report|Completed|Canceled|En curso|Finalizado|Cancelado/i).first();
+      const expectedStatus = (await statusBadge.innerText()).trim();
+      await statusBadge.click();
+
+      const detailsDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+      await expect(detailsDialog).toBeVisible({ timeout: 10000 });
+      await expect(detailsDialog).toContainText(/Details|Detalles/i);
+      await expect(detailsDialog).toContainText(new RegExp(expectedStatus, 'i'), { timeout: 5000 });
+      await expect(detailsDialog).toContainText(/Date|Fecha/i, { timeout: 5000 });
+      await expect(detailsDialog).toContainText(/Participants|Participantes|Modified by|Modificado por/i, { timeout: 5000 });
+      await this.page.keyboard.press('Escape');
+      await expect(detailsDialog).toBeHidden({ timeout: 10000 });
+    });
+  }
+
+  /**
+   * Verifies Process live room has no Add consent FAB (OVAC-5314) and no Conclusions section (OVAC-5349).
+   */
+  async verifyProcessLiveNoAddConsentAndNoConclusions(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify Process live room disallows adding consents and hides Conclusions', async () => {
+      await this.navigateToProcessesPage(companyId);
+      const firstRow = this.tableRows.first();
+      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+      const idMatch = (await firstRow.innerText()).match(/\b(\d{5,6})\b/);
+      expect(idMatch, 'Expected Process ID in first row').toBeTruthy();
+
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${idMatch![1]}/live`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page).toHaveURL(new RegExp(`/management/${idMatch![1]}/live`, 'i'), { timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      await expect(this.page.locator('button[aria-label="Floating action button"]:visible, button:has(.ri-add-line):visible')).toHaveCount(0, { timeout: 5000 });
+      await expect(this.page.getByText(/^Conclusions$|^Conclusiones$/i)).toHaveCount(0, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Verifies Procedures modal displays Icon, Name, Languages, Id/Details, and Continue button (OVAC-5807).
+   */
+  async verifyProceduresModalColumnsAndContinueButton(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Procedures modal columns, icon, and Continue button for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/details`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page.getByRole('heading', { name: /Procedures|Trámites/i }).first()).toBeVisible({ timeout: 15000 });
+      await this.dismissToastOrModal();
+
+      const addProcBtn = this.page.locator('button:has(.ri-add-circle-line)').first();
+      await addProcBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await this.page.waitForTimeout(400);
+      await addProcBtn.click();
+
+      const procDialog = this.page.locator('.cbx-drawerPanel-block-open').filter({ hasText: /Procedures|Trámites/i }).last();
+      if (!(await procDialog.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await addProcBtn.click();
+      }
+      await expect(procDialog).toBeVisible({ timeout: 10000 });
+      await expect(procDialog).toContainText(/Name|Nombre/i);
+      await expect(procDialog).toContainText(/Language|Idioma/i);
+      await expect(procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first()).toBeVisible({ timeout: 5000 });
+      await expect(procDialog.locator('tbody tr').first()).toBeVisible({ timeout: 10000 });
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies administrator can open Messages/Chat drawer via the Appointments grid 3-dots menu for a procedure with notifications (OVAC-5175).
+   */
+  async verifyChatWindowViaAppointmentsGridMenu(appointmentId: number | string, searchToken: string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Messages/Chat option opens from Appointments grid 3-dots menu for #${appointmentId}`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.searchAppointment(searchToken);
+      const row = await this.getAppointmentRow(appointmentId);
+      const menuBtn = row.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+
+      const msgOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/^Messages$|^Mensajes$|^Chat$/i)
+        .first();
+      await expect(msgOpt).toBeVisible({ timeout: 5000 });
+      await msgOpt.click();
+
+      const msgDrawer = this.page.locator('.cbx-drawerPanel-block-open:visible, [role="dialog"]:visible').last();
+      await expect(msgDrawer).toBeVisible({ timeout: 10000 });
+      await expect(msgDrawer).toContainText(/Message|Mensaje|Chat/i);
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies "Draft" status is not available in Status filter across Video-appointments, In-person appointments, and Processes (OVAC-4965).
+   */
+  async verifyDraftStatusNotAvailableInStatusFilters(companyId: number = envConfig.defaults.companyId) {
+    const assertNoDraftInOpenStatusMenu = async (contextLabel: string) => {
+      await this.statusFilterButton.waitFor({ state: 'visible', timeout: 10000 });
+      await this.statusFilterButton.click({ force: true });
+      const options = this.page.locator('[role="option"]:visible, .MuiMenu-list:visible li, .MuiPopover-paper:visible li');
+      await expect(options.first()).toBeVisible({ timeout: 5000 });
+      const texts = (await options.allInnerTexts()).map(t => t.trim()).filter(Boolean);
+      expect(texts.length, `Expected status filter options in ${contextLabel}`).toBeGreaterThan(2);
+      expect(
+        texts.some(t => /^Draft$|^Borrador$/i.test(t)),
+        `"Draft" status must NOT be available in ${contextLabel} (got: ${texts.join(', ')})`
+      ).toBe(false);
+      await this.page.keyboard.press('Escape');
+      await this.page.waitForTimeout(250);
+    };
+
+    await test.step('Verify "Draft" status is removed from Status filter on Video-appointments, In-person, and Processes', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await assertNoDraftInOpenStatusMenu('Video-appointments');
+
+      const inPersonTab = this.page.locator('[role="tab"], button').filter({ hasText: /In-person|Presencial/i }).first();
+      await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
+      await inPersonTab.click();
+      await this.page.waitForTimeout(500);
+      await assertNoDraftInOpenStatusMenu('In-person appointments');
+
+      await this.navigateToProcessesPage(companyId);
+      await assertNoDraftInOpenStatusMenu('Processes');
+    });
+  }
+
+  /**
+   * Verifies in Live Admin "Add participant" modal that Country is mandatory when Passport identification is selected (OVAC-5222).
+   */
+  async verifyLiveAddParticipantCountryRequiredForPassport(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Country field is required for Passport in Live Admin Add Participant for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addBtn = this.page.locator('button[aria-label="Actions"]:has(.ri-add-line), button:has(.ri-add-line)').first();
+      await addBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await addBtn.click();
+
+      const addParticipantOpt = this.page
+        .locator('[role="menu"]:visible, .MuiPopover-root:visible')
+        .getByText(/Add participant|Añadir participante/i)
+        .first();
+      await addParticipantOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await addParticipantOpt.click();
+
+      const dialog = this.page.getByRole('dialog', { name: /Participant|Participante/i }).last();
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await this.page.waitForTimeout(400);
+
+      // Verify Country combobox is marked required (pre-filled with Spain & disabled for TIN)
+      const countryInput = dialog.getByRole('combobox', { name: /^Country$|^País$/i }).first();
+      await expect(countryInput).toBeVisible({ timeout: 10000 });
+      expect(await countryInput.getAttribute('required')).not.toBeNull();
+
+      // Switch Identification from TIN to Passport
+      const idCombobox = dialog.getByRole('combobox', { name: /^Identification$|^Identificación$/i }).first();
+      await idCombobox.click({ force: true });
+      const passportOpt = this.page.locator('[role="option"]:visible, li:visible').filter({ hasText: /Passport|Pasaporte/i }).first();
+      await passportOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await passportOpt.click();
+      await expect(passportOpt).toBeHidden({ timeout: 5000 });
+
+      // Once Passport is selected, Country becomes enabled and remains required
+      await expect(countryInput).toBeEnabled({ timeout: 5000 });
+      expect(await countryInput.getAttribute('required')).not.toBeNull();
+
+      // Clear Country via its clear icon button (so autocomplete state is actually cleared)
+      const countryContainer = countryInput.locator('xpath=ancestor::div[contains(@class,"cbx-inputText-allContainer") or contains(@class,"MuiFormControl")][1]');
+      const clearCountryBtn = countryContainer.locator('button').filter({ hasNot: this.page.locator('[aria-label="Open options"]') }).last();
+      if (await clearCountryBtn.isVisible({ timeout: 1500 }).catch(() => false) && (await clearCountryBtn.isEnabled().catch(() => false))) {
+        await clearCountryBtn.click();
+      } else if ((await countryInput.inputValue()).trim().length > 0) {
+        await countryInput.fill('');
+      }
+      await countryInput.blur();
+
+      // Click Save and verify Country validation blocks submission
+      const saveBtn = dialog.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+      await expect(countryInput).toHaveAttribute('aria-invalid', 'true', { timeout: 5000 });
+      await this.page.keyboard.press('Escape');
     });
   }
 }

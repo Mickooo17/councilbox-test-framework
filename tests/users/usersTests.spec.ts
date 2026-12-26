@@ -13,7 +13,7 @@ f.test.describe('Users - Add User Tests', () => {
         await usersPage.navigateToUsers();
     });
 
-    f.test('should add a new user with English language and verify it appears in the list @smoke @regression @XR-1618', async ({ usersPage }) => {
+    f.test('should add a new user with English language and verify it appears in the list @smoke @regression @XR-1618 @OVAC-5617 @OVAC-5637', async ({ usersPage }) => {
         const userData = DataGenerator.randomUserData();
 
         // Add user
@@ -289,7 +289,7 @@ f.test.describe('Users - Edit User Tests', () => {
         await usersPage.navigateToUsers();
     });
 
-    f.test('The user is able to change the Name - Users settings section @smoke @regression @XR-1630', async ({ usersPage }) => {
+    f.test('The user is able to change the Name - Users settings section @smoke @regression @XR-1630 @OVAC-5639', async ({ usersPage }) => {
         // 1. Create Admin Agent user via API (automatically stored in UserDataStore)
         const user = await usersPage.createAdminAgentUserViaApi();
         expect(user).toBeDefined();
@@ -788,7 +788,7 @@ f.test.describe('Users - Details Page Tests', () => {
         }
     });
 
-    f.test('The administrator has the ability to create new users @OVAC-5155 @regression', async ({ usersPage }) => {
+    f.test('The administrator has the ability to create new users @OVAC-5155 @OVAC-5106 @regression', async ({ usersPage }) => {
         const userData = DataGenerator.randomUserData();
         await usersPage.navigateToUsers();
 

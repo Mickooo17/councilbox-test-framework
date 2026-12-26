@@ -1386,4 +1386,42 @@ export class InstitutionsPage extends BasePage {
             }
         });
     }
+
+    /**
+     * Verifies Entities table pagination controls and navigates between pages when multiple pages exist (OVAC-5301).
+     */
+    async verifyEntitiesPagination() {
+        await test.step('Verify pagination controls on Entities table', async () => {
+            await this.navigateToInstitutions();
+            await this.tableBody.locator('tr').first().waitFor({ state: 'visible', timeout: 15000 });
+
+            const paginationContainer = this.page
+                .locator('.MuiTablePagination-root, .MuiPagination-root, [class*="pagination" i], nav[aria-label*="pagination" i]')
+                .first();
+            const nextBtn = this.page
+                .locator('button[aria-label*="next" i], button[aria-label*="siguiente" i], button:has(.ri-arrow-right-s-line), .MuiPaginationItem-previousNext')
+                .last();
+            const prevBtn = this.page
+                .locator('button[aria-label*="previous" i], button[aria-label*="anterior" i], button:has(.ri-arrow-left-s-line)')
+                .first();
+
+            const hasPaginationBar = await paginationContainer.isVisible({ timeout: 5000 }).catch(() => false);
+            const hasNextBtn = await nextBtn.isVisible({ timeout: 5000 }).catch(() => false);
+            expect(hasPaginationBar || hasNextBtn, 'Expected pagination controls to be visible on Entities page').toBe(true);
+
+            if (hasNextBtn && (await nextBtn.isEnabled().catch(() => false))) {
+                const firstRowPage1 = (await this.tableBody.locator('tr').first().innerText()).trim();
+                await nextBtn.click();
+                await expect(async () => {
+                    const firstRowPage2 = (await this.tableBody.locator('tr').first().innerText()).trim();
+                    expect(firstRowPage2).not.toBe(firstRowPage1);
+                }).toPass({ timeout: 10000 });
+
+                if (await prevBtn.isVisible({ timeout: 3000 }).catch(() => false) && (await prevBtn.isEnabled().catch(() => false))) {
+                    await prevBtn.click();
+                    await expect(this.tableBody.locator('tr').first()).toContainText(firstRowPage1.split('\n')[0]!, { timeout: 10000 });
+                }
+            }
+        });
+    }
 }

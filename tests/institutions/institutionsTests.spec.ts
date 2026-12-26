@@ -23,7 +23,7 @@ f.test.describe('Institutions - Create Institution Tests', () => {
         }
     });
 
-    f.test('should create a new institution and verify it appears in the list @smoke @regression', async ({ institutionsPage }) => {
+    f.test('should create a new institution and verify it appears in the list @OVAC-5270 @OVAC-5303 @smoke @regression', async ({ institutionsPage }) => {
         institutionData = DataGenerator.randomInstitutionData();
         await institutionsPage.createInstitution(institutionData);
         await institutionsPage.verifySuccessAlert();
@@ -57,7 +57,7 @@ f.test.describe('Institutions - Full Lifecycle Tests', () => {
         await institutionsPage.navigateToInstitutions();
     });
 
-    f.test('should create and delete an institution, then verify it no longer appears @regression', async ({ institutionsPage }) => {
+    f.test('should create and delete an institution, then verify it no longer appears @OVAC-5307 @regression', async ({ institutionsPage }) => {
         const institutionData = DataGenerator.randomInstitutionData();
 
         // Create
@@ -119,7 +119,7 @@ f.test.describe('Institutions - Table Columns & Administration Tests', () => {
         await institutionsPage.verifyExternalIdHeaderDisplayed();
     });
 
-    f.test('When logged in to one organization, an admin or superadmin user can view the "Institutions" entry in the left menu @OVAC-5105 @regression', async ({ institutionsPage }) => {
+    f.test('When logged in to one organization, an admin or superadmin user can view the "Institutions" entry in the left menu @OVAC-5105 @OVAC-5493 @regression', async ({ institutionsPage }) => {
         await expect(institutionsPage.institutionsButton).toBeVisible({ timeout: 10000 });
         await expect(institutionsPage.institutionsButton).toBeEnabled();
     });
@@ -157,7 +157,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
         await institutionsPage.verifyCompanySettingsSavedAlert();
     });
 
-    f.test('The user is able to save all changes by clicking on the \'Save\' button - Company settings section @XR-1626 @OVAC-5767 @regression', async ({ institutionsPage }) => {
+    f.test('The user is able to save all changes by clicking on the \'Save\' button - Company settings section @XR-1626 @OVAC-5767 @OVAC-5306 @regression', async ({ institutionsPage }) => {
         // 1. Navigate to company settings
         await institutionsPage.navigateToCompanySettings();
 
@@ -342,7 +342,7 @@ f.test.describe('Institutions - Organization & Company Settings Tests', () => {
         }
     });
 
-    f.test('The fields for the "Intention to attend" email notification should have default texts if the notification is not modified @OVAC-5713 @regression', async ({ institutionsPage }) => {
+    f.test('The fields for the "Intention to attend" email notification should have default texts if the notification is not modified @OVAC-5713 @OVAC-4845 @regression', async ({ institutionsPage }) => {
         // 1-6. Navigate to Customization -> Notifications and open Intention to attend notification
         await institutionsPage.navigateToCustomizationNotifications(envConfig.defaults.companyId);
         await institutionsPage.verifyNotificationDefaultTemplateText('Intention to attend|Intención de asistir', ['{{', 'name']);
@@ -406,7 +406,7 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
         }
     });
 
-    f.test('The user is able to change Entity logo - Entities section @OVAC-5262 @regression', async ({ institutionsPage }, testInfo) => {
+    f.test('The user is able to change Entity logo - Entities section @OVAC-5262 @OVAC-5265 @OVAC-5297 @regression', async ({ institutionsPage }, testInfo) => {
         f.test.slow();
         const fs = await import('fs');
         const zlib = await import('zlib');
@@ -515,5 +515,16 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
             /Reminder of appointment to the designated|Reminder.*professional|Recordatorio.*profesional|Reminder.*agent/i,
             ['{{']
         );
+    });
+
+    f.test('The user has the ability to edit the "Reminder of pending signature" notification @OVAC-5454 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyNotificationDefaultTemplateText(
+            /Reminder of pending signature|Recordatorio de firma pendiente/i,
+            ['{{']
+        );
+    });
+
+    f.test('The user is able to use pagination in Entities table @OVAC-5301 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyEntitiesPagination();
     });
 });

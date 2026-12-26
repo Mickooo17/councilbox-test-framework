@@ -1255,7 +1255,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test("The user is able to save all changes by clicking on the 'Continue' button - Consents tab @OVAC-5148 @regression", async ({
+  test("The user is able to save all changes by clicking on the 'Continue' button - Consents tab @OVAC-5148 @OVAC-5129 @regression", async ({
     appointmentsPage,
     request,
   }) => {
@@ -1358,7 +1358,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     );
   });
 
-  test('Even if procedure is rigid, we should still be able to select "Read only mode" option when creating the appointment @OVAC-5761 @regression', async ({
+  test('Even if procedure is rigid, we should still be able to select "Read only mode" option when creating the appointment @OVAC-5761 @OVAC-5248 @regression', async ({
     appointmentsPage,
     proceduresPage,
     page,
@@ -1818,7 +1818,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('The user is able to search participant by Participant data - Participant tab @OVAC-5295 @regression', async ({
+  test('The user is able to search participant by Participant data - Participant tab @OVAC-5295 @OVAC-5196 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -1848,7 +1848,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('Verify new add consent window is added to create the appointment page @OVAC-4902 @regression', async ({
+  test('Verify new add consent window is added to create the appointment page @OVAC-4902 @OVAC-4889 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2085,7 +2085,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('The user should be able to create a new meeting - Admin side - Appointments section @OVAC-5214 @regression', async ({
+  test('The user should be able to create a new meeting - Admin side - Appointments section @OVAC-5214 @OVAC-5607 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2124,13 +2124,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     );
   });
 
-  test('Verify that the professional is not getting the confirmation modal when he wants to leave the Process @OVAC-5082 @regression', async ({
+  test('Verify that the professional is not getting the confirmation modal and is redirected to Processes page when leaving Process @OVAC-5082 @OVAC-5322 @regression', async ({
     appointmentsPage,
   }) => {
     await appointmentsPage.verifyLeaveProcessHasNoConfirmationModal(envConfig.defaults.companyId);
   });
 
-  test('Join the meeting from the Appointments page across roles and verify advance-open warning popup @OVAC-4950 @OVAC-5535 @regression', async ({
+  test('Join the meeting from the Appointments page across roles and verify advance-open warning popup @OVAC-4950 @OVAC-5535 @OVAC-5299 @regression', async ({
     appointmentsPage,
     homePage,
     request,
@@ -2233,7 +2233,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('Verify that Calendar manager role can create new processes @OVAC-5369 @regression', async ({
+  test('Verify that Calendar manager role can create new processes and step titles are displayed @OVAC-5369 @OVAC-5378 @regression', async ({
     homePage,
     appointmentsPage,
     page,
@@ -2248,6 +2248,8 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await expect(page).toHaveURL(/\/managements\/create|\/appointments\/.*\/create/i, { timeout: 15000 });
     const wizard = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
     await expect(wizard).toBeVisible({ timeout: 10000 });
+    await expect(wizard).toContainText(/Procedure|Trámite/i);
+    await expect(wizard).toContainText(/Personal details|Datos personales/i);
   });
 
   test('Verify "Start video call" option is hidden in the process side menu for Agent role @OVAC-5552 @regression', async ({
@@ -2327,7 +2329,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     );
   });
 
-  test('Verify only procedures added during Live Admin can be removed from the Appointment - Multi procedure @OVAC-5609 @regression', async ({
+  test('Verify adding, switching, and removing procedures added during Live Admin - Multi procedure @OVAC-5609 @OVAC-5721 @OVAC-5733 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2345,7 +2347,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     );
   });
 
-  test('The user is able to search participant by TIN - Participant tab @OVAC-5305 @regression', async ({
+  test('The user is able to search participant by TIN - Participant tab @OVAC-5305 @OVAC-5193 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2505,5 +2507,93 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     await expect(previewDrawer).toBeVisible({ timeout: 10000 });
     await expect(previewDrawer).toContainText(/Record no\.|RECORD|Expediente/i);
     await page.keyboard.press('Escape');
+  });
+
+  test('Verify Processes page heading and Status Details modal @OVAC-5189 @OVAC-5546 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyProcessesHeaderStatusDetailsAndClearFilters(envConfig.defaults.companyId);
+  });
+
+  test('Verify Process live room cannot add consents and Conclusions are not available @OVAC-5314 @OVAC-5349 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyProcessLiveNoAddConsentAndNoConclusions(envConfig.defaults.companyId);
+  });
+
+  test('Verify Procedures modal displays Icon, Name, Languages, Details and Continue button @OVAC-5807 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyProceduresModalColumnsAndContinueButton(created.id, envConfig.defaults.companyId);
+    });
+  });
+
+  test('Verify administrator can open chat window for appointment participants via the grid - Procedure with notification @OVAC-5175 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `GridChat${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      dateStart: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      participant: {
+        name: 'GridChat',
+        surname: uniqueSurname,
+        email: `grid.chat.${ts}@councilbox.com`,
+      },
+    });
+    try {
+      await appointmentsPage.verifyChatWindowViaAppointmentsGridMenu(created.id, uniqueSurname, envConfig.defaults.companyId);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('Verify Agent can access Process documentation from Processes actions menu @OVAC-5593 @regression', async ({
+    homePage,
+    appointmentsPage,
+    page,
+  }) => {
+    await homePage.simulateUserRole('appointmentAgent');
+    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
+
+    const firstRow = appointmentsPage.tableRows.first();
+    await firstRow.waitFor({ state: 'visible', timeout: 15000 });
+    const menuBtn = firstRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+    await menuBtn.click();
+
+    const docsOpt = page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+      .getByText(/^Documents$|^Documentos$/i)
+      .first();
+    await expect(docsOpt).toBeVisible({ timeout: 5000 });
+    await docsOpt.click();
+
+    const drawer = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
+    await expect(drawer).toBeVisible({ timeout: 10000 });
+    await page.keyboard.press('Escape');
+  });
+
+  test('Verify "Draft" status is not available in Status filter on Video-appointments, In-person appointments, and Processes @OVAC-4965 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyDraftStatusNotAvailableInStatusFilters(envConfig.defaults.companyId);
+  });
+
+  test('Verify Country field is required when adding a participant with Passport identification in Live Admin @OVAC-5222 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyLiveAddParticipantCountryRequiredForPassport(created.id, envConfig.defaults.companyId);
+      },
+      { observations: '' }
+    );
   });
 });
