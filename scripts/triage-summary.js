@@ -60,7 +60,7 @@ function redactSensitiveData(text) {
   );
 
   // 8. Spanish DNI / NIE (8 digits + letter, or X/Y/Z + 7 digits + letter)
-  out = out.replace(/(?<![A-Za-z0-9])(?:[XYZ]\d{7}|\d{8})[A-HJ-NP-TV-Z](?![A-Za-z0-9])/g, '[REDACTED_ID]');
+  out = out.replace(/(?<![A-Za-z0-9])(?:[XYZ]\d{7}|\d{8})[A-HJ-NP-TV-Z](?![A-Za-z0-9])/gi, '[REDACTED_ID]');
 
   return out;
 }
