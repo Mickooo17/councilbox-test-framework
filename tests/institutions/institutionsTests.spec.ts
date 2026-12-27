@@ -23,7 +23,7 @@ f.test.describe('Institutions - Create Institution Tests', () => {
         }
     });
 
-    f.test('should create a new institution and verify it appears in the list @OVAC-5270 @OVAC-5303 @smoke @regression', async ({ institutionsPage }) => {
+    f.test('should create a new institution and verify it appears in the list @OVAC-5270 @OVAC-5303 @OVAC-5109 @smoke @regression', async ({ institutionsPage }) => {
         institutionData = DataGenerator.randomInstitutionData();
         await institutionsPage.createInstitution(institutionData);
         await institutionsPage.verifySuccessAlert();
@@ -57,7 +57,7 @@ f.test.describe('Institutions - Full Lifecycle Tests', () => {
         await institutionsPage.navigateToInstitutions();
     });
 
-    f.test('should create and delete an institution, then verify it no longer appears @OVAC-5307 @regression', async ({ institutionsPage }) => {
+    f.test('should create and delete an institution, then verify it no longer appears @OVAC-5307 @OVAC-5046 @regression', async ({ institutionsPage }) => {
         const institutionData = DataGenerator.randomInstitutionData();
 
         // Create
@@ -87,7 +87,7 @@ f.test.describe('Institutions - Table Columns & Administration Tests', () => {
         await institutionsPage.navigateToInstitutions();
     });
 
-    f.test('[Institutions] Verify that "Organization" icon is different from the "Entity" icon @XR-2299 @regression', async ({ institutionsPage }) => {
+    f.test('[Institutions] Verify that "Organization" icon is different from the "Entity" icon @XR-2299 @OVAC-5389 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyOrganizationAndEntityIconsDiffer();
     });
 
@@ -124,7 +124,7 @@ f.test.describe('Institutions - Table Columns & Administration Tests', () => {
         await expect(institutionsPage.institutionsButton).toBeEnabled();
     });
 
-    f.test('Verify filter by type and type column in entities table are removed @OVAC-4914 @regression', async ({ page }) => {
+    f.test('Verify filter by type and type column in entities table are removed @OVAC-4914 @OVAC-5484 @regression', async ({ page }) => {
         const typeColumn = page.locator('table thead th, .MuiTableHead-root th').filter({ hasText: /^Type$|^Tipo$/i });
         await expect(typeColumn).not.toBeVisible({ timeout: 5000 });
         const filterByType = page.locator('.MuiFormControl-root, .cbx-inputText-container')

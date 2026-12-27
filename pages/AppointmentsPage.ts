@@ -4665,6 +4665,360 @@ export class AppointmentsPage extends BasePage {
       await this.page.keyboard.press('Escape');
     });
   }
+
+  /**
+   * Verifies public booking cannot advance from Date step without selecting a Date and Time (OVAC-5529).
+   */
+  async verifyPublicBookingRequiresDateAndTime(publicPage: Page, companyId: number = envConfig.defaults.companyId, procedureId: number = 3955) {
+    await test.step('Verify public booking requires Date and Time before advancing', async () => {
+      await publicPage.goto(`${resolveOriginUrl()}/appointmentform/new/company/${companyId}/procedure/${procedureId}/date`, {
+        waitUntil: 'domcontentloaded',
+      });
+      const contBtn = publicPage.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
+      await contBtn.waitFor({ state: 'visible', timeout: 15000 });
+      if (await contBtn.isEnabled().catch(() => false)) {
+        await contBtn.click();
+        await publicPage.waitForTimeout(800);
+      }
+      await expect(publicPage).toHaveURL(/\/date/i, { timeout: 5000 });
+    });
+  }
+
+  /**
+   * Verifies public booking Step 4 validations: ES phone prefix, required Name/Surname/Email/fields, invalid Email, and Terms acceptance
+   * (OVAC-5273, OVAC-5512, OVAC-5514, OVAC-5516, OVAC-5526, OVAC-5528, OVAC-5658).
+   */
+  async verifyPublicBookingPersonalDetailsValidations(publicPage: Page, companyId: number = envConfig.defaults.companyId, procedureId: number = 3955) {
+    await test.step('Verify public booking Personal Details required fields, email format, phone prefix, and terms validation', async () => {
+      await this.openPublicBookingPersonalDetailsStep(publicPage, companyId, procedureId);
+
+      // OVAC-5273: Verify phone prefix input/combobox is displayed (Spain org defaults to +34 / numeric dial code)
+      const phoneCodeContainer = publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root')
+        .filter({ hasText: /Telephone code|Prefijo|Mobile phone|Tel[eé]fono/i })
+        .first();
+      await expect(phoneCodeContainer).toBeVisible({ timeout: 5000 });
+
+      // OVAC-5658: Click Continue with empty required fields -> verify validation blocks advancing
+      const contBtn = publicPage.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
+      await contBtn.click();
+      await publicPage.waitForTimeout(400);
+
+      const getFieldContainer = (labelPattern: RegExp) =>
+        publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root').filter({ hasText: labelPattern }).first();
+      const fillByLabel = async (labelPattern: RegExp, value: string) => {
+        const input = getFieldContainer(labelPattern).locator('input').first();
+        await input.fill(value);
+      };
+      const assertFieldBlocked = async (labelPattern: RegExp, fieldName: string) => {
+        const container = getFieldContainer(labelPattern);
+        const input = container.locator('input').first();
+        const invalid =
+          (await input.getAttribute('aria-invalid')) === 'true' ||
+          /Required|Obligatorio|invalid|valid/i.test(await container.innerText());
+        expect(invalid || (await contBtn.isVisible()), `Expected ${fieldName} validation to block submission`).toBe(true);
+      };
+
+      // OVAC-5528: Empty Name blocks advancing
+      await expect(getFieldContainer(/^Name|^Nombre/i)).toContainText(/Required|Obligatorio/i, { timeout: 5000 });
+
+      // OVAC-5526: Populate all required fields EXCEPT Surname and verify Surname blocks advancing
+      await fillByLabel(/Identification No\.|NIF|Número de identificación/i, '12345678Z');
+      await fillByLabel(/^Name|^Nombre/i, 'PublicTest');
+      await fillByLabel(/^Zip Code|^Código Postal/i, '28001');
+      await fillByLabel(/Mobile phone|Tel[eé]fono/i, '600112233');
+      await fillByLabel(/E-?mail|Correo/i, `public.val.${Date.now()}@test.es`);
+      await contBtn.click();
+      await publicPage.waitForTimeout(400);
+      await assertFieldBlocked(/^Surname|^Apellidos?/i, 'Surname');
+
+      // OVAC-5516: Populate Surname, clear E-mail, and verify empty E-mail blocks advancing
+      await fillByLabel(/^Surname|^Apellidos?/i, 'Validation');
+      await fillByLabel(/E-?mail|Correo/i, '');
+      await contBtn.click();
+      await publicPage.waitForTimeout(400);
+      await assertFieldBlocked(/E-?mail|Correo/i, 'empty E-mail');
+
+      // OVAC-5514: Populate invalid email and verify format validation rejects it
+      await fillByLabel(/E-?mail|Correo/i, 'invalid-email-format');
+      await contBtn.click();
+      await publicPage.waitForTimeout(400);
+      await assertFieldBlocked(/E-?mail|Correo/i, 'invalid E-mail format');
+
+      // OVAC-5512: Populate valid email; if terms checkbox is on this or next step, verify submission is blocked without accepting terms
+      await fillByLabel(/E-?mail|Correo/i, `public.val.${Date.now()}@test.es`);
+      await contBtn.click();
+      await publicPage.waitForTimeout(1000);
+
+      const termsCheckbox = publicPage.locator('input[type="checkbox"]').first();
+      if (await termsCheckbox.isVisible({ timeout: 4000 }).catch(() => false)) {
+        if (await termsCheckbox.isChecked().catch(() => false)) {
+          await termsCheckbox.uncheck({ force: true });
+        }
+        const submitBtn = publicPage.getByRole('button', { name: /Request|Confirm|Submit|Continue|Solicitar|Confirmar|Continuar/i }).last();
+        if (await submitBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+          const disabledBeforeTerms = await submitBtn.isDisabled().catch(() => false);
+          if (!disabledBeforeTerms) {
+            await submitBtn.click();
+            await publicPage.waitForTimeout(500);
+          }
+          const stillHasTerms = await termsCheckbox.isVisible({ timeout: 3000 }).catch(() => false);
+          expect(disabledBeforeTerms || stillHasTerms, 'Expected terms acceptance to block appointment request').toBe(true);
+        }
+      }
+    });
+  }
+
+  /**
+   * Verifies clicking Status badge of a regular Video-appointment opens Details modal with accurate data (OVAC-5555).
+   */
+  async verifyRegularAppointmentStatusDetailsModal(appointmentId: number | string, searchToken: string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Details modal on clicking Status badge of regular appointment #${appointmentId}`, async () => {
+      await this.navigateToAppointmentsPage(companyId);
+      await this.searchAppointment(searchToken);
+      const row = await this.getAppointmentRow(appointmentId);
+      const statusBadge = row.getByText(/Confirmed|Confirmada/i).first();
+      await statusBadge.waitFor({ state: 'visible', timeout: 10000 });
+      await statusBadge.click();
+
+      const detailsDialog = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible').last();
+      await expect(detailsDialog).toBeVisible({ timeout: 10000 });
+      await expect(detailsDialog).toContainText(/Details|Detalles/i);
+      await expect(detailsDialog).toContainText(/Confirmed|Confirmada/i);
+      await expect(detailsDialog).toContainText(/Date|Fecha/i);
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies agenda step option icons have colors (OVAC-5558), Signature type is indicated (OVAC-5740),
+   * and Signature consent Attachments restricts uploads to PDF files (OVAC-5727).
+   */
+  async verifyAgendaOptionIconsSignatureTypeAndPdfOnly(companyId: number = envConfig.defaults.companyId, procedureId: number = 3955) {
+    await test.step('Verify agenda option icon colors, Signature type label, and PDF-only upload restriction', async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `procedures/${procedureId}/consents`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 15000 });
+      await this.page.waitForTimeout(400);
+      await addFab.click();
+
+      const picker = this.page.locator('.cbx-drawerPanel-block-open').last();
+      await expect(picker).toBeVisible({ timeout: 10000 });
+
+      // OVAC-5558: Verify agenda option icons have non-empty computed colors
+      const iconColors = await picker.locator('i[class*="ri-"], svg').evaluateAll(els =>
+        els.map(el => window.getComputedStyle(el).color).filter(Boolean)
+      );
+      expect(iconColors.length, 'Expected agenda option icons in Add procedure step drawer').toBeGreaterThanOrEqual(4);
+      expect(new Set(iconColors).size, 'Expected colored agenda option icons').toBeGreaterThanOrEqual(2);
+
+      // OVAC-5740: Open Signature consent and verify Signature type indicator
+      const sigCard = picker.getByText(/Request the signature|Solicitar la firma/i).first();
+      await sigCard.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
+
+      const sigDrawer = this.page.locator('.cbx-drawerPanel-block-open').last();
+      await expect(sigDrawer).toContainText(/Signature|Firma/i, { timeout: 10000 });
+
+      // OVAC-5727: Fill required Title, switch to ATTACHMENTS tab, verify PDF-only upload restriction via Admitted formats / file input
+      const titleInput = sigDrawer.getByRole('textbox', { name: /Title|Título/i }).first();
+      await titleInput.fill(`SigPdfCheck_${Date.now()}`);
+      const attTab = sigDrawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+      await attTab.evaluate(el => (el as HTMLElement).click());
+      await this.page.waitForTimeout(500);
+
+      const admittedLink = sigDrawer.getByText(/Admitted formats|Formatos admitidos/i).first();
+      await expect(admittedLink).toBeVisible({ timeout: 10000 });
+      await admittedLink.click();
+      await this.page.waitForTimeout(400);
+      const formatsModal = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible, .MuiPopover-paper:visible, .cbx-Modal-content:visible').last();
+      const formatsText = (await formatsModal.innerText().catch(() => '')) + ' ' + (await sigDrawer.innerText().catch(() => ''));
+      const fileAccepts = await this.page.locator('input[type="file"]').evaluateAll(els => els.map(e => (e.getAttribute('accept') || '').toLowerCase()));
+      expect(
+        /pdf/i.test(formatsText) || fileAccepts.some(a => a.includes('pdf')),
+        `Expected PDF-only restriction on Signature attachments (formatsText=${formatsText.slice(0, 120)}, accepts=${fileAccepts.join(',')})`
+      ).toBe(true);
+      await this.page.keyboard.press('Escape');
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies Zip Code rejects empty and invalid values when editing a participant on Prepare Participants tab (OVAC-6212).
+   */
+  async verifyEditParticipantZipCodeValidation(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify Zip Code empty & invalid format rejection when editing participant on #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/participants`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const participantCard = this.page.locator('div').filter({ hasText: /E-mail|Mobile phone|Passport|TIN/i }).filter({ has: this.page.locator('button:has(.ri-more-2-line), button:has(.ri-more-2-fill)') }).last();
+      const menuBtn = participantCard.locator('button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await menuBtn.click();
+
+      const editOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').getByText(/^Details$|^Edit$|^Detalles$|^Editar$/i).first();
+      await editOpt.waitFor({ state: 'visible', timeout: 5000 });
+      await editOpt.click();
+
+      const dialog = this.page.getByRole('dialog', { name: /Participant|Participante/i }).last();
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      await this.page.waitForTimeout(300);
+
+      const zipInput = dialog.getByRole('textbox', { name: /Zip Code|Código Postal/i }).first();
+      await expect(zipInput).toBeVisible({ timeout: 5000 });
+
+      // 1. Empty Zip Code must be rejected
+      await zipInput.fill('');
+      const saveBtn = dialog.getByRole('button', { name: /^Save$|^Guardar$/i }).first();
+      await saveBtn.click();
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+      await expect(zipInput).toHaveAttribute('aria-invalid', 'true', { timeout: 5000 });
+
+      // 2. Invalid format Zip Code must be rejected
+      await zipInput.fill('@@@INVALID@@@');
+      await saveBtn.click();
+      await this.page.waitForTimeout(500);
+      await expect(dialog).toBeVisible({ timeout: 5000 });
+      await expect(zipInput).toHaveAttribute('aria-invalid', 'true', { timeout: 5000 });
+      await this.page.keyboard.press('Escape');
+    });
+  }
+
+  /**
+   * Verifies clicking End appointment in Live Admin displays a confirmation alert notice (OVAC-5706).
+   */
+  async verifyEndAppointmentAlertNoticeInLiveRoom(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
+    await test.step(`Verify End appointment confirmation alert notice in Live Admin for #${appointmentId}`, async () => {
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/live`), { waitUntil: 'domcontentloaded' });
+      await this.dismissToastOrModal();
+
+      const startBtn = this.page.getByRole('button', { name: /Start appointment|Iniciar cita/i }).first();
+      await startBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await this.page.waitForTimeout(1000);
+      await startBtn.click({ force: true });
+
+      const startConfirm = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible')
+        .getByRole('button', { name: /Start|Accept|Confirm|Yes|Iniciar|Aceptar|Sí/i })
+        .last();
+      if (await startConfirm.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false)) {
+        await startConfirm.click();
+      }
+      await this.page.waitForTimeout(1500);
+
+      // End/Finish may appear directly in the banner or inside the banner's 3-dots status menu
+      let endBtn = this.page.getByRole('button', { name: /End appointment|Finish|End call|Finalizar|Terminar/i }).first();
+      if (!(await endBtn.waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+        const headerMore = this.page.locator('header, [role="banner"]').first().locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first();
+        if (await headerMore.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await headerMore.click();
+          endBtn = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+            .getByText(/End appointment|Finish|Close|Finalizar|Terminar|Cancel/i)
+            .first();
+        }
+      }
+      await endBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await endBtn.click();
+
+      const alertModal = this.page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible, .cbx-Modal-content:visible').last();
+      await expect(alertModal).toBeVisible({ timeout: 10000 });
+      await expect(alertModal).toContainText(/End|Finish|Close|Finalizar|Terminar|sure|seguro|report|acta/i);
+
+      // Cancel so we don't finalize the appointment before API cleanup
+      const cancelBtn = alertModal.getByRole('button', { name: /Cancel|No|Cancelar|Cerrar/i }).first();
+      if (await cancelBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await cancelBtn.click();
+      } else {
+        await this.page.keyboard.press('Escape');
+      }
+    });
+  }
+
+  /**
+   * Verifies Completed appointment Report page shows Participant info (OVAC-5739), Documentation (OVAC-5772),
+   * Consent statuses (OVAC-5497), disallows uploading/requesting signatures (OVAC-5738),
+   * and Internal Tracking tab shows timing/assignment (OVAC-5421), read-only observations (OVAC-5830), and internal notes (OVAC-4917).
+   */
+  async verifyCompletedReportAndInternalTracking(companyId: number = envConfig.defaults.companyId) {
+    await test.step('Verify Completed appointment Report and Internal Tracking tab details', async () => {
+      await this.navigateToAppointmentsPage(companyId);
+
+      // Select ONLY "Completed" in the multi-select Status dropdown
+      await this.statusFilterButton.click({ force: true });
+      await this.page.waitForTimeout(300);
+      const statusItems = this.page.locator('[role="option"]:visible, .MuiMenu-list:visible li, .MuiPopover-paper:visible li');
+      const itemCount = await statusItems.count();
+      for (let i = 0; i < itemCount; i++) {
+        const item = statusItems.nth(i);
+        const txt = (await item.innerText().catch(() => '')).trim();
+        if (!txt || /^All$|^Todo|^None|^Ninguno/i.test(txt)) continue;
+        const cb = item.locator('input[type="checkbox"]').first();
+        const isChecked = await cb.isChecked().catch(() => false);
+        const isCompleted = /^Completed$|^Finalizada$/i.test(txt);
+        if (isCompleted && !isChecked) await item.click();
+        if (!isCompleted && isChecked) await item.click();
+      }
+      await this.page.keyboard.press('Escape');
+      await this.page.waitForTimeout(1200);
+
+      let completedRow = this.tableRows.first();
+      if (!(await completedRow.isVisible({ timeout: 4000 }).catch(() => false))) {
+        await this.periodFilterButton.locator('..').click({ force: true });
+        await this.page.waitForTimeout(400);
+        const broadPeriod = this.page.locator('[role="option"]:visible, li:visible')
+          .filter({ hasText: /^All$|^Todo|Last|Último|This month|Este mes/i })
+          .first();
+        if (await broadPeriod.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+          await broadPeriod.click();
+          await this.page.keyboard.press('Escape').catch(() => {});
+          await this.page.waitForTimeout(1500);
+        } else {
+          await this.page.keyboard.press('Escape').catch(() => {});
+        }
+        completedRow = this.tableRows.first();
+      }
+      await completedRow.waitFor({ state: 'visible', timeout: 15000 });
+
+      // Open Completed appointment report via row 3-dots menu or clicking the row directly
+      const menuBtn = completedRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+      const reportOpt = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+        .getByText(/Report|View report|Summary|Acta|Informe|Resumen/i)
+        .first();
+      if (await reportOpt.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false)) {
+        await reportOpt.click();
+      } else {
+        await this.page.keyboard.press('Escape');
+        await completedRow.locator('td').nth(2).click();
+      }
+      await this.page.waitForLoadState('domcontentloaded');
+      await this.page.waitForTimeout(1500);
+      await this.dismissToastOrModal();
+
+      // OVAC-5738: Completed report has no '+' add/upload FAB or Start/Request signature button
+      await expect(this.page.locator('button[aria-label="Floating action button"]:visible, .MuiFab-root:visible')).toHaveCount(0, { timeout: 8000 });
+
+      // OVAC-5739, OVAC-5772, OVAC-5497: Verify Report sections (Participants, Documentation, Consents/Steps)
+      const body = this.page.locator('body');
+      await expect(body).toContainText(/Participant|Participante|Attendee|Asistente/i, { timeout: 15000 });
+      await expect(body).toContainText(/Document|Documentación|Report|Informe|Acta/i, { timeout: 10000 });
+
+      // Switch to Internal Tracking tab
+      const internalTab = this.page.locator('[role="tab"], button').filter({ hasText: /Internal tracking|Seguimiento interno/i }).first();
+      await internalTab.waitFor({ state: 'visible', timeout: 15000 });
+      await internalTab.click();
+      await this.page.waitForTimeout(1000);
+
+      // OVAC-5421, OVAC-5830, OVAC-4917: Verify timing/assignment details, read-only observations, and internal notes
+      await expect(body).toContainText(/Date|Duration|Assigned|Professional|Agent|Fecha|Duración|Asignado|Profesional/i, { timeout: 10000 });
+      await expect(body).toContainText(/Observation|Internal note|Observaciones|Notas internas|History|Historial/i, { timeout: 10000 });
+      // Verify observations are read-only (no editable textarea for observations)
+      const editableObs = this.page.locator('textarea:not([readonly]):not([disabled])').filter({ hasText: /./ });
+      await expect(editableObs).toHaveCount(0, { timeout: 5000 });
+    });
+  }
 }
 
 

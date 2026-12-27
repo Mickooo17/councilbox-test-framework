@@ -894,4 +894,37 @@ f.test.describe('Users - Details Page Tests', () => {
         await f.expect(detailsDialog).toContainText(/Modified by|Modificado por/i);
         await page.keyboard.press('Escape');
     });
+
+    f.test('Users Activity tab displays Process pie chart, process counts across periods, and Process line on graph @OVAC-5498 @OVAC-5499 @OVAC-5500 @regression', async ({ usersPage, page }) => {
+        await usersPage.navigateToUsers();
+        await usersPage.clickUserRow('AmmarProfi AmmarProfi');
+        await usersPage.verifyActivityTabDisplayed();
+        await usersPage.clickActivityTabOnUserDetails();
+
+        // OVAC-5499 & OVAC-5498: Verify PROCESSES pie chart card with Attended & Generated counts (case-sensitive to avoid sidebar "Processes")
+        const processCardHeading = page.getByText(/^PROCESSES$|^PROCESOS$/).first();
+        await f.expect(processCardHeading).toBeVisible({ timeout: 15000 });
+        const processCard = processCardHeading.locator('xpath=ancestor::div[1]');
+        await f.expect(processCard).toContainText(/Attended|Atendidos/i, { timeout: 5000 });
+        await f.expect(processCard).toContainText(/Generated|Generados/i, { timeout: 5000 });
+
+        // OVAC-5500: Verify "Processes" series legend/line indicator on the activity graph
+        await f.expect(page.getByText(/^Processes$|^Procesos$/i).last()).toBeVisible({ timeout: 10000 });
+
+        // OVAC-5498: Switch time period (e.g. This month -> This year) and verify process counts remain displayed
+        const dateCombobox = page.getByRole('combobox', { name: /Date|Fecha/i }).first();
+        if (await dateCombobox.isVisible({ timeout: 3000 }).catch(() => false)) {
+            await dateCombobox.click({ force: true });
+            const yearOpt = page.locator('[role="option"]:visible, li:visible')
+                .filter({ hasText: /This year|All|Este año|Todo/i })
+                .first();
+            if (await yearOpt.waitFor({ state: 'visible', timeout: 3000 }).then(() => true).catch(() => false)) {
+                await yearOpt.click();
+                await page.waitForTimeout(800);
+                await f.expect(processCard).toContainText(/\d+/, { timeout: 5000 });
+            } else {
+                await page.keyboard.press('Escape').catch(() => {});
+            }
+        }
+    });
 });

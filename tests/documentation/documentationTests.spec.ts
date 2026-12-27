@@ -261,7 +261,7 @@ f.test.describe('Documentation - Folder Management Tests', () => {
         }
     });
 
-    f.test('Professionals can only download documents and "three dots" settings are hidden for them - Documentation @OVAC-5602 @regression', async ({ homePage, documentationPage, page }) => {
+    f.test('Professionals can only download documents and "three dots" settings are hidden for them - Documentation @OVAC-5602 @OVAC-5061 @OVAC-5062 @regression', async ({ homePage, documentationPage, page }) => {
         await homePage.simulateUserRole('professional');
         await documentationPage.navigateToDocumentation();
         await f.expect(page.locator('#CardsContainerBody')).toBeVisible({ timeout: 15000 });
@@ -276,6 +276,27 @@ f.test.describe('Documentation - Folder Management Tests', () => {
             await f.expect(popover).toContainText(/Download|Descargar/i);
             await f.expect(popover).not.toContainText(/Delete|Eliminar|Rename|Renombrar|Move|Mover/i);
             await page.keyboard.press('Escape');
+        }
+    });
+
+    f.test('Files can be moved from the documentation folder on the Administrator side - Documentation @OVAC-5633 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const folderName = `MoveTarget_${ts}`;
+        const fileName = `move_doc_${ts}.txt`;
+        const fileContent = `Automated move document test ${ts}`;
+
+        await documentationPage.createFolder(folderName);
+        await documentationPage.verifyFolderInContainer(folderName);
+
+        try {
+            await documentationPage.uploadDocument(fileName, fileContent);
+            await documentationPage.verifyUploadSuccessAlert();
+            await documentationPage.moveDocumentToFolder(fileName, folderName);
+        } finally {
+            fs.rmSync(path.join(__dirname, '../../test-data', fileName), { force: true });
+            await documentationPage.navigateToDocumentation().catch(() => {});
+            await documentationPage.searchDocument(folderName).catch(() => {});
+            await documentationPage.deleteFolder(folderName).catch(() => {});
         }
     });
 });

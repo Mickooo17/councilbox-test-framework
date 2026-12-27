@@ -485,4 +485,57 @@ export class DocumentationPage extends BasePage {
             }
         });
     }
+
+    /**
+     * Moves a file into a target folder using its 3-dots "Move" action and verifies it appears inside that folder (OVAC-5633).
+     */
+    async moveDocumentToFolder(fileName: string, targetFolderName: string) {
+        await test.step(`Move document "${fileName}" into folder "${targetFolderName}"`, async () => {
+            const nameWithoutExtension = fileName.replace(/\.[^/.]+$/, '');
+            await this.searchDocument(nameWithoutExtension);
+            await expect(this.page.locator('#CardsContainerBody')).toContainText(nameWithoutExtension, { timeout: 10000 });
+            await this.dismissToastOrModal();
+
+            const card = this.page.locator('#CardsContainerBody > div').filter({ hasText: nameWithoutExtension }).first();
+            const actionMenu = card.locator('button:has(.ri-more-2-line), button:has(.ri-more-fill), button:has(.ri-more-2-fill), button').last();
+            await actionMenu.waitFor({ state: 'visible', timeout: 10000 });
+            await actionMenu.click();
+
+            const visibleMenu = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible, .MuiMenu-paper:visible').last();
+            const moveOption = visibleMenu.getByText(/^Move$|^Mover$/i).first();
+            await moveOption.waitFor({ state: 'visible', timeout: 5000 });
+            await moveOption.click();
+
+            const dialog = this.page.getByRole('dialog', { name: /Move file|Mover archivo/i }).last();
+            await expect(dialog).toBeVisible({ timeout: 10000 });
+            await this.page.waitForTimeout(400);
+
+            // Check the target folder's checkbox inside the Move modal (clicking the folder name navigates into it)
+            const targetParagraph = dialog.locator('p').filter({ hasText: new RegExp(`^${targetFolderName}$`) }).first();
+            await targetParagraph.waitFor({ state: 'visible', timeout: 10000 });
+            const targetCheckbox = targetParagraph.locator('xpath=ancestor::div[./input[@type="checkbox"] or .//input[@type="checkbox"]][1]').locator('input[type="checkbox"]').first();
+            await targetCheckbox.evaluate(el => {
+                el.scrollIntoView({ block: 'center', inline: 'center' });
+                (el as HTMLElement).click();
+            });
+            await this.page.waitForTimeout(400);
+
+            const confirmBtn = dialog.getByRole('button', { name: /Move|Accept|Save|Confirm|Mover|Aceptar|Guardar/i }).last();
+            await confirmBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await this.runAndWaitForGraphQL(() => confirmBtn.evaluate(el => (el as HTMLElement).click())).catch(async () => {
+                await this.page.waitForTimeout(1000);
+            });
+            await expect(dialog).toBeHidden({ timeout: 10000 });
+
+            await this.searchDocument(targetFolderName);
+            const folderTitle = this.page.getByText(targetFolderName, { exact: true }).first();
+            await folderTitle.waitFor({ state: 'visible', timeout: 10000 });
+            await folderTitle.click();
+            await this.page.waitForTimeout(800);
+            if (!(await this.page.getByText(nameWithoutExtension).first().isVisible({ timeout: 2500 }).catch(() => false))) {
+                await folderTitle.dblclick().catch(() => {});
+            }
+            await expect(this.page.locator('body')).toContainText(nameWithoutExtension, { timeout: 10000 });
+        });
+    }
 }

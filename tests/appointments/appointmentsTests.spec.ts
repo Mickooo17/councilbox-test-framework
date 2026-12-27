@@ -1268,7 +1268,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test("The user is able to save all changes by clicking on the 'Continue' button - Consents tab @OVAC-5148 @OVAC-5129 @regression", async ({
+  test("The user is able to save all changes by clicking on the 'Continue' button - Consents tab @OVAC-5148 @OVAC-5129 @OVAC-5352 @regression", async ({
     appointmentsPage,
     request,
   }) => {
@@ -2111,7 +2111,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     });
   });
 
-  test('The user should be able to create a new meeting - Admin side - Appointments section @OVAC-5214 @OVAC-5607 @regression', async ({
+  test('The user should be able to create a new meeting - Admin side - Appointments section @OVAC-5214 @OVAC-5607 @OVAC-5562 @regression', async ({
     appointmentsPage,
     request,
   }) => {
@@ -2621,5 +2621,124 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       },
       { observations: '' }
     );
+  });
+
+  test('Public booking: user cannot advance without selecting Date and Time @OVAC-5529 @regression', async ({
+    appointmentsPage,
+    browser,
+  }) => {
+    const publicContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const publicPage = await publicContext.newPage();
+    try {
+      await appointmentsPage.verifyPublicBookingRequiresDateAndTime(publicPage, envConfig.defaults.companyId, 3955);
+    } finally {
+      await publicContext.close();
+    }
+  });
+
+  test('Public booking: Personal details validates ES phone prefix, required Name/Surname/Email, invalid Email, and Terms acceptance @OVAC-5273 @OVAC-5512 @OVAC-5514 @OVAC-5516 @OVAC-5526 @OVAC-5528 @OVAC-5658 @regression', async ({
+    appointmentsPage,
+    browser,
+  }) => {
+    const publicContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const publicPage = await publicContext.newPage();
+    try {
+      await appointmentsPage.verifyPublicBookingPersonalDetailsValidations(publicPage, envConfig.defaults.companyId, 3955);
+    } finally {
+      await publicContext.close();
+    }
+  });
+
+  test('The "Details" window displays accurate data after clicking on the status of a regular appointment @OVAC-5555 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `RegStat${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      participant: {
+        name: 'Status',
+        surname: uniqueSurname,
+        email: `status.reg.${ts}@councilbox.com`,
+      },
+    });
+    try {
+      await appointmentsPage.verifyRegularAppointmentStatusDetailsModal(created.id, uniqueSurname, envConfig.defaults.companyId);
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('Verify agenda option icon colors, Signature type display, and PDF-only upload restriction on Signature consents @OVAC-5558 @OVAC-5727 @OVAC-5740 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyAgendaOptionIconsSignatureTypeAndPdfOnly(envConfig.defaults.companyId, 3955);
+  });
+
+  test('Verify Zip Code rejects empty and invalid values when editing a participant on Appointments page @OVAC-6212 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    test.fail(true, 'Bug v8.8.5: Participant Zip Code rejects empty value but accepts invalid non-alphanumeric format "@@@INVALID@@@" and saves participant');
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyEditParticipantZipCodeValidation(created.id, envConfig.defaults.companyId);
+    });
+  });
+
+  test('Verify confirmation alert notice is displayed when ending an appointment in Live Admin @OVAC-5706 @regression', async ({
+    appointmentsPage,
+    request,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await appointmentsPage.verifyEndAppointmentAlertNoticeInLiveRoom(created.id, envConfig.defaults.companyId);
+      },
+      { dateStart: new Date(Date.now() + 2 * 60 * 1000), observations: '' }
+    );
+  });
+
+  test('Verify Calendar Manager (Schedule administrator) cannot open Live video appointment room @OVAC-5737 @regression', async ({
+    homePage,
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    const ts = Date.now().toString().slice(-5);
+    const uniqueSurname = `CalMgr${ts}`;
+    const created = await AppointmentApiHelper.createAppointment(request, {
+      companyId: envConfig.defaults.companyId,
+      procedureId: envConfig.defaults.procedureId,
+      procedureTitle: envConfig.defaults.procedureTitle,
+      participant: {
+        name: 'CalTest',
+        surname: uniqueSurname,
+        email: `cal.mgr.${ts}@councilbox.com`,
+      },
+    });
+    try {
+      await homePage.simulateUserRole('calendarManager');
+      await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+      await appointmentsPage.searchAppointment(uniqueSurname);
+      const row = await appointmentsPage.getAppointmentRow(created.id);
+      const menuBtn = row.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+      await menuBtn.click();
+
+      const menu = page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
+      await expect(menu).toBeVisible({ timeout: 5000 });
+      await expect(menu.getByText(/^Open$|^Open video room$|^Start$|^Abrir$/i)).toHaveCount(0, { timeout: 3000 });
+      await page.keyboard.press('Escape');
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, created.id).catch(() => {});
+    }
+  });
+
+  test('Verify Completed Report displays participant info, documentation, consent statuses, disallows uploads, and Internal Tracking shows timing and read-only observations @OVAC-5421 @OVAC-4917 @OVAC-5830 @OVAC-5738 @OVAC-5772 @OVAC-5497 @OVAC-5739 @regression', async ({
+    appointmentsPage,
+  }) => {
+    await appointmentsPage.verifyCompletedReportAndInternalTracking(envConfig.defaults.companyId);
   });
 });

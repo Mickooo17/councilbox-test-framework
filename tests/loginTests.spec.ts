@@ -146,7 +146,7 @@ f.test.describe('LoginPage - Language Selection Tests', () => {
     { name: 'Galego', code: 'GL', tag: '@OVAC-4825 @regression' },
     { name: 'Euskera', code: 'EU', tag: '@OVAC-4827 @regression' },
     { name: 'English', code: 'EN', tag: '@OVAC-4851 @regression' },
-    { name: 'Valencià', code: 'VA', tag: '@regression' },
+    { name: 'Valencià', code: 'VA', tag: '@OVAC-4988 @regression' },
     { name: 'Italiano', code: 'IT', tag: '@OVAC-4853 @regression' },
   ] as const;
 
@@ -162,6 +162,52 @@ f.test.describe('LoginPage - Language Selection Tests', () => {
       await loginPage.verifyLanguageSelected(lang.name);
     });
   }
+
+  f.test('Title in the back office homepage changes across all supported languages (ES, EN, CAT, GAL, EU, IT) @OVAC-5409 @OVAC-5410 @OVAC-5411 @OVAC-5430 @OVAC-5432 @OVAC-5433 @regression', async ({ page }) => {
+    const cases: Array<{ lang: string; expectedTitle: RegExp }> = [
+      { lang: 'Español', expectedTitle: /Portal de Gestión Jurídica y Notarial|Acceso/i },
+      { lang: 'English', expectedTitle: /Legal & Notarial Management Portal|Login/i },
+      { lang: 'Català', expectedTitle: /Portal de Gestió Jurídica i Notarial|Accés/i },
+      { lang: 'Galego', expectedTitle: /Portal de Xestión Xurídica e Notarial|Acceso/i },
+      { lang: 'Euskera', expectedTitle: /Kudeaketa Juridiko eta Notarialerako Ataria|Sarrera/i },
+      { lang: 'Italiano', expectedTitle: /Portale di Gestione Giuridica e Notarile|Accesso/i },
+    ];
+
+    const globeIcon = page.locator('.ri-global-line, i.ri-global-line, [class*="ri-global"]').first();
+    await globeIcon.waitFor({ state: 'visible', timeout: 10000 });
+
+    for (const c of cases) {
+      await globeIcon.click();
+      const opt = page.getByText(c.lang, { exact: true }).first();
+      await opt.waitFor({ state: 'visible', timeout: 5000 });
+      await opt.click();
+      await f.expect(page.locator('body')).toContainText(c.expectedTitle, { timeout: 10000 });
+    }
+  });
+
+  f.test('Appointment request home screen title and privacy policy link update across languages (ES, EN, CAT, GAL, EU, IT) @OVAC-5401 @OVAC-5402 @OVAC-5405 @OVAC-5406 @OVAC-5415 @OVAC-5707 @OVAC-5431 @OVAC-5434 @OVAC-5435 @OVAC-5436 @OVAC-5437 @OVAC-5438 @regression', async ({ page }) => {
+    await page.goto(resolvePublicLoginUrl(), { waitUntil: 'domcontentloaded' });
+    const globeIcon = page.locator('.ri-global-line, i.ri-global-line, [class*="ri-global"]').first();
+    await globeIcon.waitFor({ state: 'visible', timeout: 10000 });
+
+    const cases: Array<{ lang: string; expectedPrompt: RegExp; expectedPrivacy: RegExp }> = [
+      { lang: 'Español', expectedPrompt: /Referencia de cita|CONTINUAR/i, expectedPrivacy: /Política de privacidad/i },
+      { lang: 'English', expectedPrompt: /Appointment reference|CONTINUE/i, expectedPrivacy: /Privacy policy/i },
+      { lang: 'Català', expectedPrompt: /Referència|cita|CONTINUAR/i, expectedPrivacy: /Política de privaci(tat|dad)/i },
+      { lang: 'Galego', expectedPrompt: /Referencia da cita|CONTINUAR/i, expectedPrivacy: /Política de privacidade/i },
+      { lang: 'Euskera', expectedPrompt: /JARRAITU|Hitzordu|Referencia|Sarrera/i, expectedPrivacy: /Pribatutasun-politika|Política de privacidad/i },
+      { lang: 'Italiano', expectedPrompt: /Riferimento|CONTINUA|Accesso/i, expectedPrivacy: /Informativa sulla privacy/i },
+    ];
+
+    for (const c of cases) {
+      await globeIcon.click();
+      const opt = page.getByText(c.lang, { exact: true }).first();
+      await opt.waitFor({ state: 'visible', timeout: 5000 });
+      await opt.click();
+      await f.expect(page.locator('body')).toContainText(c.expectedPrompt, { timeout: 10000 });
+      await f.expect(page.locator('body')).toContainText(c.expectedPrivacy, { timeout: 10000 });
+    }
+  });
 });
 
 f.test.describe('LoginPage - Scroll Tests', () => {
