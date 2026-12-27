@@ -283,6 +283,20 @@ export class AppointmentsPage extends BasePage {
         .or(this.page.getByText(expectedTextRegex))
         .first();
 
+      if (!(await calendarItem.waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+        const weekBtn = this.page.getByRole('button', { name: /^Week$|^Semana$/i }).first();
+        if (await weekBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await weekBtn.click({ force: true });
+          await this.page.waitForTimeout(1000);
+        }
+      }
+      if (!(await calendarItem.waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+        const nextBtn = this.page.locator('.mbsc-calendar-button-next, button[aria-label*="next" i], button[aria-label*="siguiente" i], button:has(.ri-arrow-right-s-line)').first();
+        if (await nextBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await nextBtn.click({ force: true });
+          await this.page.waitForTimeout(1000);
+        }
+      }
       await expect(calendarItem).toBeVisible({ timeout: 15000 });
     }, {
       params: { participantFullName, procedureName },
@@ -1712,8 +1726,9 @@ export class AppointmentsPage extends BasePage {
   }
 
   private async selectTemplateInUploadModal(templateName: string) {
-    const templateDialog = this.page.locator('.MuiDialog-root:visible, [role="dialog"]:visible').last();
+    const templateDialog = this.page.locator('.cbx-drawerPanel-block-open, .MuiDialog-root:visible, [role="dialog"]:visible').last();
     await expect(templateDialog).toBeVisible({ timeout: 10000 });
+    await this.page.waitForTimeout(300);
 
     const searchInput = templateDialog.getByRole('textbox', { name: /Search|Buscar/i })
       .or(templateDialog.locator('input[placeholder*="Search" i], input[placeholder*="Buscar" i], input[type="text"]'))
@@ -1725,7 +1740,10 @@ export class AppointmentsPage extends BasePage {
 
     const tplItem = templateDialog.getByText(templateName, { exact: false }).last();
     await tplItem.waitFor({ state: 'visible', timeout: 10000 });
-    await tplItem.click();
+    await tplItem.evaluate(el => {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      (el as HTMLElement).click();
+    });
     await this.page.waitForTimeout(500);
 
     // If modal stays open expecting a confirm/accept button, click it
@@ -1734,7 +1752,7 @@ export class AppointmentsPage extends BasePage {
       if (/Upload template|Subir plantilla/i.test(title)) {
         const confirmBtn = templateDialog.getByRole('button', { name: /^Accept$|^Select$|^Insert$|^Save$|^Aceptar$|^Seleccionar$/i }).first();
         if (await confirmBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-          await confirmBtn.click();
+          await confirmBtn.evaluate(el => (el as HTMLElement).click());
         }
       }
     }
@@ -1799,15 +1817,25 @@ export class AppointmentsPage extends BasePage {
       await this.page.goto(resolveCompanyUrl(companyId, `council/${appointmentId}/prepare/documentation`), { waitUntil: 'domcontentloaded' });
       await this.dismissToastOrModal();
 
-      const addDocBtn = this.page.locator('button[aria-label="Actions"], button:has(.ri-add-line)').last();
+      const addDocBtn = this.page.locator('button[aria-label="Actions"], button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
       await addDocBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await this.page.waitForTimeout(400);
       await addDocBtn.click();
 
-      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const drawer = this.page.locator('.cbx-drawerPanel-block-open').last();
+      if (!(await drawer.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await this.dismissToastOrModal();
+        await addDocBtn.click({ force: true });
+      }
       await expect(drawer).toBeVisible({ timeout: 10000 });
 
       await drawer.getByRole('textbox', { name: /Title|Título/i }).first().fill(docTitle);
-      await drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first().click();
+      const attachmentsTab = drawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+      await attachmentsTab.waitFor({ state: 'visible', timeout: 10000 });
+      await attachmentsTab.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
       await this.page.waitForTimeout(400);
 
       const fileInput = drawer.locator('input[type="file"]').or(this.page.locator('input[type="file"]')).first();
@@ -1884,7 +1912,12 @@ export class AppointmentsPage extends BasePage {
 
       const uploadBtn = this.page.getByRole('button', { name: /Upload template|Subir plantilla/i }).first();
       await uploadBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await this.page.waitForTimeout(400);
       await uploadBtn.click();
+      const openTemplateDrawer = this.page.locator('.cbx-drawerPanel-block-open, .MuiDialog-root:visible').last();
+      if (!(await openTemplateDrawer.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await uploadBtn.click({ force: true });
+      }
 
       await this.selectTemplateInUploadModal(templateName);
       const editor = this.page.locator('[contenteditable="true"], .ql-editor, .ProseMirror').first();
@@ -1908,18 +1941,27 @@ export class AppointmentsPage extends BasePage {
 
       const addFab = this.page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
       await addFab.waitFor({ state: 'visible', timeout: 10000 });
-      await addFab.click();
       await this.page.waitForTimeout(400);
+      await addFab.click();
 
-      const typePicker = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const typePicker = this.page.locator('.cbx-drawerPanel-block-open').last();
+      if (!(await typePicker.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+        await this.dismissToastOrModal();
+        await addFab.click({ force: true });
+      }
+      await expect(typePicker).toBeVisible({ timeout: 10000 });
+
       const informativeCard = typePicker.locator('p, span, div, button')
         .filter({ hasText: /^Informative$|^Informativo$/i })
         .first();
       await informativeCard.waitFor({ state: 'visible', timeout: 5000 });
-      await informativeCard.click();
+      await informativeCard.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
       await this.page.waitForTimeout(500);
 
-      const drawer = this.page.locator('[role="dialog"]:visible, .MuiDrawer-root:visible').last();
+      const drawer = this.page.locator('.cbx-drawerPanel-block-open').last();
       const titleInput = drawer.locator('#agenda-editor-title-input')
         .or(drawer.getByRole('textbox', { name: /Title|Título/i }))
         .first();
@@ -1928,7 +1970,10 @@ export class AppointmentsPage extends BasePage {
 
       const uploadBtn = drawer.getByRole('button', { name: /Upload template|Subir plantilla/i }).first();
       await uploadBtn.waitFor({ state: 'visible', timeout: 5000 });
-      await uploadBtn.click();
+      await uploadBtn.evaluate(el => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        (el as HTMLElement).click();
+      });
 
       await this.selectTemplateInUploadModal(templateName);
 
@@ -2651,30 +2696,44 @@ export class AppointmentsPage extends BasePage {
       waitUntil: 'domcontentloaded',
     });
 
-    // Pick first available future date with slots
+    // Pick first available future date with slots (advancing up to 2 months ahead for end-of-month runs)
     const todayDay = new Date().getDate();
     const candidateDays = publicPage.locator('button:visible').filter({ hasText: /^\d{1,2}$/ });
-    const count = await candidateDays.count();
+    await candidateDays.first().waitFor({ state: 'visible', timeout: 15000 });
     let slotPicked = false;
 
-    for (let i = 0; i < count; i++) {
-      const btn = candidateDays.nth(i);
-      const dayText = (await btn.innerText()).trim();
-      const dayNum = Number(dayText);
-      if (!dayNum || dayNum <= todayDay) continue;
-      if (await btn.isDisabled().catch(() => true)) continue;
+    for (let monthOffset = 0; monthOffset < 3 && !slotPicked; monthOffset++) {
+      if (monthOffset > 0) {
+        const nextMonthBtn = publicPage
+          .locator('button[aria-label*="next" i], button[aria-label*="siguiente" i], button:has(.ri-arrow-right-s-line), button:has(.ri-arrow-right-line), button:has(svg[data-testid="ArrowRightIcon"])')
+          .last();
+        if (!(await nextMonthBtn.isVisible({ timeout: 3000 }).catch(() => false)) || !(await nextMonthBtn.isEnabled().catch(() => false))) {
+          break;
+        }
+        await nextMonthBtn.click({ force: true });
+        await publicPage.waitForTimeout(800);
+      }
 
-      await btn.click({ force: true });
-      await publicPage.waitForTimeout(800);
-      const timeSlot = publicPage
-        .locator('button:visible:not([disabled]), div[role="button"]:visible:not([aria-disabled="true"])')
-        .filter({ hasText: /\b\d{2}:\d{2}\b/ })
-        .first();
-      if (await timeSlot.isVisible({ timeout: 1500 }).catch(() => false)) {
-        await timeSlot.click({ force: true });
-        await publicPage.waitForTimeout(300);
-        slotPicked = true;
-        break;
+      const count = await candidateDays.count();
+      for (let i = 0; i < count; i++) {
+        const btn = candidateDays.nth(i);
+        const dayText = (await btn.innerText()).trim();
+        const dayNum = Number(dayText);
+        if (!dayNum || (monthOffset === 0 && dayNum < todayDay)) continue;
+        if (await btn.isDisabled().catch(() => true)) continue;
+
+        await btn.click({ force: true });
+        await publicPage.waitForTimeout(800);
+        const timeSlot = publicPage
+          .locator('button:visible:not([disabled]), div[role="button"]:visible:not([aria-disabled="true"])')
+          .filter({ hasText: /\b\d{2}:\d{2}\b/ })
+          .first();
+        if (await timeSlot.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)) {
+          await timeSlot.click({ force: true });
+          await publicPage.waitForTimeout(300);
+          slotPicked = true;
+          break;
+        }
       }
     }
     expect(slotPicked, 'Expected at least one open public booking time slot').toBe(true);
@@ -2984,6 +3043,20 @@ export class AppointmentsPage extends BasePage {
 
       // Locate event chip in Calendar view -> open Appointment information modal -> open its 3-dots menu
       const eventChip = this.page.locator('.mbsc-schedule-event').first();
+      if (!(await eventChip.waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+        const weekBtn = this.page.getByRole('button', { name: /^Week$|^Semana$/i }).first();
+        if (await weekBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await weekBtn.click({ force: true });
+          await this.page.waitForTimeout(1000);
+        }
+      }
+      if (!(await eventChip.waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false))) {
+        const nextBtn = this.page.locator('.mbsc-calendar-button-next, button[aria-label*="next" i], button[aria-label*="siguiente" i], button:has(.ri-arrow-right-s-line)').first();
+        if (await nextBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await nextBtn.click({ force: true });
+          await this.page.waitForTimeout(1000);
+        }
+      }
       await expect(eventChip).toBeVisible({ timeout: 15000 });
       await eventChip.click({ force: true });
       await this.page.waitForTimeout(500);

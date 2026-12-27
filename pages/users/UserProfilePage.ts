@@ -284,7 +284,9 @@ export class UserProfilePage extends BasePage {
         await test.step('Click Save button on user profile form', async () => {
             const saveBtn = this.page.getByRole('button', { name: /^Save$|^Guardar$|^Gardar$|^Desa$|^Gorde$|^Salva$/i }).first();
             await saveBtn.waitFor({ state: 'visible', timeout: 10000 });
-            await saveBtn.click();
+            await this.runAndWaitForGraphQL(() => saveBtn.click()).catch(async () => {
+                await this.page.waitForTimeout(800);
+            });
         });
     }
 
@@ -296,9 +298,7 @@ export class UserProfilePage extends BasePage {
             const alert = this.page.getByRole('alert')
                 .or(this.page.locator('.MuiAlert-root, [class*="alert"], [class*="toast"], .cbx-toast'))
                 .first();
-            if (await alert.isVisible({ timeout: 4000 }).catch(() => false)) {
-                await expect(alert).toBeVisible();
-            }
+            await alert.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
         });
     }
 

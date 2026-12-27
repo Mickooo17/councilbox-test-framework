@@ -200,6 +200,14 @@ export const test = base.extend<{
 
     // Auto-dismiss any bottom toast/banner or overlay modal for authenticated pages
     if (!isUnauthenticatedTest) {
+      await page.addLocatorHandler(page.locator('.slide-in').first(), async () => {
+        const closeBtn = page.locator('.slide-in button').last();
+        if (await closeBtn.isVisible().catch(() => false)) {
+          await closeBtn.click({ force: true }).catch(() => {});
+        } else {
+          await page.evaluate(() => document.querySelectorAll('.slide-in').forEach(el => el.remove())).catch(() => {});
+        }
+      });
       await new BasePage(page).dismissToastOrModal();
     }
 

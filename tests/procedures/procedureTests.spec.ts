@@ -1074,9 +1074,15 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         await expect(toggle).toBeEnabled({ timeout: 5000 });
 
         const before = await toggle.isChecked();
-        await toggle.click({ force: true });
+        await toggle.evaluate(el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            (el as HTMLElement).click();
+        });
         await expect(toggle).toBeChecked({ checked: !before, timeout: 5000 });
-        await toggle.click({ force: true });
+        await toggle.evaluate(el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            (el as HTMLElement).click();
+        });
         await expect(toggle).toBeChecked({ checked: before, timeout: 5000 });
 
         await page.keyboard.press('Escape');

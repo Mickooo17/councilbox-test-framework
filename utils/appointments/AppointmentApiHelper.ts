@@ -38,10 +38,23 @@ export class AppointmentApiHelper {
       }
     }
 
-    // Calculate appointment start and end times (default: tomorrow at 10:00 AM UTC)
-    const startDate = options.dateStart ?? new Date(Date.now() + 24 * 60 * 60 * 1000);
-    if (!options.dateStart) {
-      startDate.setHours(10, 0, 0, 0);
+    // Default to an upcoming slot on TODAY (UTC) so the appointment is always visible
+    // under OVAC's default "This week" filter and Calendar View — even on Sundays and late nights.
+    const now = Date.now();
+    let startDate: Date;
+    if (options.dateStart) {
+      startDate = options.dateStart;
+    } else {
+      const endOfTodayUtc = new Date(now);
+      endOfTodayUtc.setUTCHours(23, 50, 0, 0);
+      const twoHoursAhead = new Date(now + 2 * 60 * 60 * 1000);
+      if (twoHoursAhead <= endOfTodayUtc) {
+        startDate = twoHoursAhead;
+      } else if (now + 5 * 60 * 1000 <= endOfTodayUtc.getTime()) {
+        startDate = new Date(now + 5 * 60 * 1000);
+      } else {
+        startDate = endOfTodayUtc;
+      }
     }
     const durationMs = (options.durationMinutes ?? 15) * 60 * 1000;
     const endDate = new Date(startDate.getTime() + durationMs);

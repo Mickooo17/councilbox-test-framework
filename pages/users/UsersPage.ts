@@ -1014,13 +1014,33 @@ export class UsersPage extends BasePage {
      */
     async verifySatisfactionWindowFromActivityTab() {
         await test.step('Open Satisfaction window from Activity tab and verify display', async () => {
-            const satisfactionTrigger = this.page.getByText(/High satisfaction|Average satisfaction|Low satisfaction|Satisfaction|Satisfacción/i).first();
+            const ratedTrigger = this.page.getByText(/High satisfaction|Average satisfaction|Low satisfaction|Satisfacción alta|Satisfacción media|Satisfacción baja/i).first();
+            if (!(await ratedTrigger.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+                // Switch Date filter from "This month" to a wider range (e.g. "This year" / "All") if current month has no ratings
+                const dateCombobox = this.page.getByRole('combobox', { name: /Date|Fecha/i }).first();
+                if (await dateCombobox.isVisible({ timeout: 2000 }).catch(() => false)) {
+                    await dateCombobox.click({ force: true });
+                    const widerOption = this.page.locator('[role="option"]:visible, li:visible')
+                        .filter({ hasText: /This year|All|Este año|Todo|Historical|Histórico/i })
+                        .last();
+                    if (await widerOption.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
+                        await widerOption.click();
+                        await this.page.waitForTimeout(1000);
+                    } else {
+                        await this.page.keyboard.press('Escape').catch(() => {});
+                    }
+                }
+            }
+
+            const satisfactionTrigger = this.page
+                .getByText(/High satisfaction|Average satisfaction|Low satisfaction|No ratings|Sin valoraciones|Satisfaction|Satisfacción/i)
+                .first();
             await satisfactionTrigger.waitFor({ state: 'visible', timeout: 15000 });
             await satisfactionTrigger.click();
             await this.page.waitForTimeout(1000);
 
             const satisfactionModal = this.page.locator('[role="dialog"], .cbx-Modal-content, .MuiDialog-root, .MuiDrawer-root:visible')
-                .filter({ hasText: /Satisfaction|Satisfacción|Questions|Preguntas|Average|Media|Score|Puntuación|No content|No results|Rating|Valoración/i })
+                .filter({ hasText: /Satisfaction|Satisfacción|Questions|Preguntas|Average|Media|Score|Puntuación|No content|No results|Rating|Valoración|Sin valoraciones|No ratings/i })
                 .first();
             await expect(satisfactionModal).toBeVisible({ timeout: 10000 });
 

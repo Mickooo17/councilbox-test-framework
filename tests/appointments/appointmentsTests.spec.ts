@@ -106,9 +106,22 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     };
     const procedureTitle = 'Prueba iñaki';
 
-    // Set appointment date for today at upcoming hour so it appears in daily/current calendar view
-    const appointmentDate = new Date();
-    appointmentDate.setHours(appointmentDate.getHours() + 2, 0, 0, 0);
+    // Schedule inside Mon-Fri business hours (Calendar View only renders Mon-Fri 08:00+)
+    const getNextCalendarSlot = (): Date => {
+      const d = new Date();
+      const day = d.getUTCDay(); // 0=Sun, 6=Sat
+      if (day >= 1 && day <= 5 && d.getUTCHours() < 16) {
+        const soon = new Date(Date.now() + 30 * 60 * 1000);
+        if (soon.getUTCHours() < 8) soon.setUTCHours(8, 15, 0, 0);
+        return soon;
+      }
+      do {
+        d.setUTCDate(d.getUTCDate() + 1);
+      } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+      d.setUTCHours(8, 15, 0, 0);
+      return d;
+    };
+    const appointmentDate = getNextCalendarSlot();
 
     // 1. Create appointment via API
     let createdAppointment: any;
@@ -1778,7 +1791,20 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     appointmentsPage,
     request,
   }) => {
-    const todaySlot = new Date(Date.now() + 30 * 60 * 1000);
+    const todaySlot = (() => {
+      const d = new Date();
+      const day = d.getUTCDay();
+      if (day >= 1 && day <= 5 && d.getUTCHours() < 16) {
+        const soon = new Date(Date.now() + 30 * 60 * 1000);
+        if (soon.getUTCHours() < 8) soon.setUTCHours(8, 15, 0, 0);
+        return soon;
+      }
+      do {
+        d.setUTCDate(d.getUTCDate() + 1);
+      } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+      d.setUTCHours(8, 15, 0, 0);
+      return d;
+    })();
     await withCreatedAppointment(
       request,
       async () => {

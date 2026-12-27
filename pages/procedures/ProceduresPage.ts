@@ -569,15 +569,17 @@ export class ProceduresPage extends BasePage {
                     await drawerSearch.fill('');
                     await this.page.waitForTimeout(800);
                 }
-                const fileCard = drawer.locator('.MuiCard-root')
+                const nonFolderCards = drawer.locator('.MuiCard-root')
+                    .filter({ hasNot: this.page.locator('.ri-folder-line, .ri-folder-fill, .ri-folder-2-line, .ri-folder-open-line, [alt*="logo" i]') });
+                const fileCard = nonFolderCards
                     .filter({ has: this.page.locator('.ri-file-pdf-line, .ri-file-pdf-fill, .ri-file-text-line, .ri-file-line') })
                     .first();
-                const pdfOrDocCard = drawer.locator('.MuiCard-root')
-                    .filter({ hasText: /\bPDF\b|\.pdf|\bDOC\b|\.docx?/i })
+                const extCard = nonFolderCards
+                    .filter({ hasText: /\.(pdf|txt|docx?|png|jpg)\b|\bPDF\b|\bDOC\b/i })
                     .first();
-                const fallbackCard = (await pdfOrDocCard.count()) > 0
-                    ? pdfOrDocCard
-                    : ((await fileCard.count()) > 0 ? fileCard : drawer.locator('.MuiCard-root').filter({ hasNot: this.page.locator('[alt*="logo" i]') }).first());
+                const fallbackCard = (await extCard.count()) > 0
+                    ? extCard
+                    : ((await fileCard.count()) > 0 ? fileCard : nonFolderCards.first());
                 await fallbackCard.waitFor({ state: 'visible', timeout: 10000 });
                 await fallbackCard.evaluate((el) => (el as HTMLElement).click());
                 const text = await fallbackCard.innerText();
