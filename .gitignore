@@ -33,6 +33,7 @@ Thumbs.db
 # Generated test reports & temporary summary files
 *.txt
 email-body.html
+run-summary.json
 failed-tests.html
 junit-results/
 .playwright-mcp/

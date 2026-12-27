@@ -286,7 +286,7 @@ Return ONLY valid JSON in this format:
       "category": "${Object.keys(CATEGORIES).join('|')}",
       "suspectedCategory": "only for UNKNOWN, otherwise the same as category",
       "confidence": 0.0,
-      "title": "short root cause title",
+      "title": "what is wrong, in plain words for people who do not read the code: at most 80 characters, no class, method, file or selector names",
       "suggestedAction": "concrete next step (e.g., update locator, file a bug, change the filter...)"
     }
   ]

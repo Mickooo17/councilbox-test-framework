@@ -13,7 +13,7 @@
     "clean": "node clean-folders.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:triage": "node --test scripts/triage-selftest.js",
+    "test:triage": "node --test scripts/triage-selftest.js scripts/run-summary-selftest.js",
     "report:ci": "node generate-allure-meta.js && allure generate allure-results -o allure-report",
     "report:dashboard": "node trace-dashboard/scripts/generate.mjs playwright-merged.json dashboard-report.html Councilbox --triage ai-triage/triage.json --skip-videos",
     "cleanup:staging": "ts-node --compiler-options \"{\\\"module\\\":\\\"commonjs\\\",\\\"moduleResolution\\\":\\\"node\\\",\\\"esModuleInterop\\\":true}\" scripts/cleanup-staging.ts"
