@@ -532,3 +532,4 @@ button.module-item:hover { background: var(--hover); }
 .tag-badge { display: inline-flex; align-items: center; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 9.5px; font-weight: 550; padding: 2px 6px; border-radius: 4px; background: var(--surface); color: var(--muted); }
 .tag-badge.tag-smoke { background: var(--amber-soft); color: var(--amber); }
 .detail-error-actions { display: inline-flex; align-items: center; gap: 14px; }
+.tag-badge.tag-device { background: var(--active); color: var(--active-ink); }

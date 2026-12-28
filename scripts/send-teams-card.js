@@ -1,7 +1,7 @@
 /** Sends the run summary (see run-summary.js) and the AI triage to MS Teams. */
 const http = require('http');
 const https = require('https');
-const { loadRunSummary, plural } = require('./run-summary');
+const { loadRunSummary, platformText, plural } = require('./run-summary');
 const { loadTriageSummary } = require('./triage-summary');
 
 const STATUS = {
@@ -87,6 +87,9 @@ function resultBlocks(s, status) {
         column('stretch', [text(`${s.passRate}% passed`, { weight: 'Bolder', color: status.color, horizontalAlignment: 'Right' })]),
       ],
     },
+    ...s.platforms.map((p, i) => text(`${p.name === 'Mobile' ? '📱' : '🖥️'} **${p.name}:** ${platformText(p)} (${p.passRate}%)`, {
+      wrap: true, spacing: i ? 'Small' : 'Medium',
+    })),
   ];
 }
 

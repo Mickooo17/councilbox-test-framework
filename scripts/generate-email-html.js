@@ -1,7 +1,7 @@
 /** Writes email-body.html from the run summary (see run-summary.js). */
 const fs = require('fs');
 const { TRIAGE_CATEGORIES } = require('./triage-summary');
-const { loadRunSummary, pickCauses, plural, JIRA_URL } = require('./run-summary');
+const { loadRunSummary, pickCauses, platformText, plural, JIRA_URL } = require('./run-summary');
 
 const HEADER_COLOR = { PASSED: '#15803d', FAILED: '#b91c1c', INCOMPLETE: '#92400e', NOT_COMPLETED: '#92400e' };
 
@@ -43,6 +43,12 @@ function resultsHtml(s) {
   const before = s.comparison ? ` (${s.comparison.passRate}% in #${s.comparison.build})` : '';
   return section(table(`<tr>${tiles}</tr>`) + table(`<tr>${bar}</tr>`, 'margin-top:14px;')
     + note(`${plural(s.total, 'test')}, ${s.passRate}% passed${before}`));
+}
+
+function platformsHtml(s) {
+  if (!s.platforms.length) return '';
+  return section(heading('PC and mobile') + causeRows(s.platforms.map(p =>
+    [p.name, `${platformText(p)} <span style="color:#6b7280;">(${p.passRate}%)</span>`, null])));
 }
 
 function comparisonHtml(s) {
@@ -113,7 +119,7 @@ function buildEmailHtml(s) {
   const color = HEADER_COLOR[s.status];
   const meta = [s.branch, s.testEnv, s.duration, s.date].filter(Boolean).map(escapeHtml).join(' &nbsp;&middot;&nbsp; ');
   const detail = s.detail ? `<div style="color:#ffffff; font-size:14px; line-height:1.45; margin-top:4px;">${escapeHtml(s.detail)}</div>` : '';
-  const results = s.status === 'NOT_COMPLETED' ? '' : resultsHtml(s) + comparisonHtml(s) + causesHtml(s);
+  const results = s.status === 'NOT_COMPLETED' ? '' : resultsHtml(s) + platformsHtml(s) + comparisonHtml(s) + causesHtml(s);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
