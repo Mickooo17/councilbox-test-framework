@@ -1,77 +1,174 @@
-/** Sends a short run summary (see run-summary.js) to MS Teams. The details are in the email and on the dashboard. */
+/** Sends the run summary (see run-summary.js) and the AI triage to MS Teams. */
 const http = require('http');
 const https = require('https');
-const { loadRunSummary, pickCauses, plural, JIRA_URL } = require('./run-summary');
+const { loadRunSummary, plural } = require('./run-summary');
+const { loadTriageSummary } = require('./triage-summary');
 
-const HEADER_STYLE = { PASSED: 'good', FAILED: 'attention', INCOMPLETE: 'warning', NOT_COMPLETED: 'warning' };
+const STATUS = {
+  PASSED: { label: '✔  PASSED', style: 'good', color: 'Good', icon: '✅' },
+  FAILED: { label: '✖  FAILED', style: 'attention', color: 'Attention', icon: '❌' },
+  INCOMPLETE: { label: '⚠  INCOMPLETE', style: 'warning', color: 'Warning', icon: '⚠️' },
+  NOT_COMPLETED: { label: '⚠  NO RESULTS', style: 'warning', color: 'Warning', icon: '⚠️' },
+};
 
-const text = (value, options = {}) => ({ type: 'TextBlock', text: value, wrap: true, ...options });
+const text = (value, options = {}) => ({ type: 'TextBlock', text: value, size: 'Small', spacing: 'None', ...options });
+const column = (width, items, options = {}) => ({ type: 'Column', width, ...options, items });
+const colorBlock = style => ({ type: 'Container', style, height: 'stretch', spacing: 'None', items: [text(' ')] });
 
-function comparisonBlock(c) {
-  if (!c || c.newFailures + c.stillFailing + c.fixed === 0) return [];
-  const column = (n, label, color) => ({
-    type: 'Column',
-    width: 'stretch',
-    items: [
-      text(String(n), { size: 'ExtraLarge', weight: 'Bolder', color, spacing: 'None' }),
-      text(label, { size: 'Small', isSubtle: true, spacing: 'None' }),
+function headerBlock(status) {
+  const centered = { verticalContentAlignment: 'Center' };
+  return {
+    type: 'ColumnSet',
+    columns: [
+      column('auto', [{ type: 'Container', style: 'accent', items: [text('🚀', { size: 'Large', horizontalAlignment: 'Center' })] }], centered),
+      column('stretch', [
+        text('Councilbox QA Automation', { weight: 'Bolder', size: 'Large' }),
+        text('Automated Test Execution Summary', { isSubtle: true }),
+      ], centered),
+      column('auto', [{
+        type: 'Container',
+        style: status.style,
+        items: [text(status.label, { weight: 'Bolder', color: status.color, horizontalAlignment: 'Center' })],
+      }], centered),
     ],
-  });
+  };
+}
+
+function runInfoBlock(s) {
+  const info = [`🌿 ${s.branch}`, `🧪 ${s.testEnv}`, `⏱ ${s.duration || 'N/A'}`];
+  return {
+    type: 'Container',
+    style: 'default',
+    spacing: 'Medium',
+    items: [{
+      type: 'ColumnSet',
+      columns: [
+        column('auto', [text(`🔧 Build #${s.buildNumber}`, { weight: 'Bolder' })]),
+        ...info.map(value => column('auto', [text(value, { isSubtle: true })])),
+        column('stretch', [text(s.date, { isSubtle: true, horizontalAlignment: 'Right' })]),
+      ],
+    }],
+  };
+}
+
+/** The five count tiles and the pass rate bar. Tests that passed on a retry count as passed. */
+function resultBlocks(s, status) {
+  const passed = s.count.passed + s.count.flaky;
+  const { failed, skipped } = s.count;
+  const broken = 0; // Playwright has no such status; the tile is part of the card's layout
+  const tile = (label, n, style, look) => column(1, [
+    colorBlock(style),
+    text(label, { ...look, horizontalAlignment: 'Center', spacing: 'Small' }),
+    text(String(n), { size: 'ExtraLarge', weight: 'Bolder', ...(label === 'TOTAL' ? {} : look), horizontalAlignment: 'Center' }),
+  ]);
   return [
-    text(`Since run #${c.build}`, { weight: 'Bolder', spacing: 'Medium', separator: true }),
+    {
+      type: 'ColumnSet',
+      spacing: 'Medium',
+      columns: [
+        tile('TOTAL', s.total, 'accent', { isSubtle: true }),
+        tile('PASSED', passed, 'good', { color: 'Good' }),
+        tile('FAILED', failed, 'attention', { color: 'Attention' }),
+        tile('BROKEN', broken, 'warning', { color: 'Warning' }),
+        tile('SKIPPED', skipped, 'default', { isSubtle: true }),
+      ],
+    },
+    text('Pass rate', { isSubtle: true, spacing: 'Medium' }),
+    {
+      type: 'ColumnSet',
+      spacing: 'Small',
+      columns: [[passed, 'good'], [broken, 'warning'], [skipped, 'default'], [failed, 'attention']]
+        .map(([width, style]) => column(width, [colorBlock(style)])),
+    },
     {
       type: 'ColumnSet',
       spacing: 'Small',
       columns: [
-        column(c.newFailures, 'New failures', c.newFailures ? 'Attention' : 'Default'),
-        column(c.stillFailing, 'Still failing', 'Default'),
-        column(c.fixed, 'Fixed', c.fixed ? 'Good' : 'Default'),
+        ...['🟢 Passed', '🟡 Broken', '⚪ Skipped', '🔴 Failed'].map(label => column('auto', [text(label, { isSubtle: true })])),
+        column('stretch', [text(`${s.passRate}% passed`, { weight: 'Bolder', color: status.color, horizontalAlignment: 'Right' })]),
       ],
     },
   ];
 }
 
-function bugsBlock(summary) {
-  const { bugCount, bugs } = pickCauses(summary);
-  if (!bugs.length) return [];
-  const lines = bugs.map(c => {
-    const issue = c.issues.length ? `[${c.issues[0]}](${JIRA_URL}${c.issues[0]})` : plural(c.tests, 'test');
-    return text(`${issue} ${c.title}${c.history ? ` (${c.history.label.toLowerCase()})` : ''}`, { size: 'Small', spacing: 'Small' });
-  });
-  if (bugCount > bugs.length) lines.push(text(`${bugCount - bugs.length} more on the dashboard`, { size: 'Small', isSubtle: true, spacing: 'Small' }));
-  return [text(`Possible product bugs (${bugCount})`, { weight: 'Bolder', spacing: 'Medium', separator: true }), ...lines];
+function bannerText(s) {
+  const c = s.comparison;
+  if (s.status === 'NOT_COMPLETED') return `${s.detail} This says nothing about the app: the tests did not run or their results were lost.`;
+  if (s.status === 'INCOMPLETE') return s.detail;
+  if (s.status === 'FAILED') {
+    return c
+      ? `Since run #${c.build}: ${plural(c.newFailures, 'new failure')}, ${c.stillFailing} still failing, ${c.fixed} fixed. Pass rate ${c.passRate}% → ${s.passRate}%.`
+      : `${s.count.failed} failed test(s) out of ${s.total}. Check QA Dashboard for full failure trace and AI triage.`;
+  }
+  const passed = s.count.skipped
+    ? `No failures detected. ${s.count.skipped} skipped tests may need a quick look before release.`
+    : '🎉 All automated tests completed successfully. No failures detected.';
+  return c?.fixed ? `${passed} ${plural(c.fixed, 'test')} fixed since run #${c.build}.` : passed;
 }
 
-function buildCard(s) {
-  const { count } = s;
-  const counts = [`${count.passed} passed`, `${count.failed} failed`, count.flaky && `${count.flaky} flaky`, count.skipped && `${count.skipped} skipped`]
-    .filter(Boolean).join(', ');
-  const before = s.comparison ? ` (${s.comparison.passRate}% in #${s.comparison.build})` : '';
-  const results = s.status === 'NOT_COMPLETED'
-    ? [text('This says nothing about the app: the tests did not run or their results were lost.')]
-    : [text(`**${s.passRate}% passed**${before}: ${counts}`), ...comparisonBlock(s.comparison), ...bugsBlock(s)];
+function bannerBlock(s, status) {
+  const centered = { verticalContentAlignment: 'Center' };
+  return {
+    type: 'Container',
+    style: 'emphasis',
+    spacing: 'Medium',
+    items: [{
+      type: 'ColumnSet',
+      columns: [
+        column('auto', [text(status.icon, { size: 'Medium' })], centered),
+        column('stretch', [text(bannerText(s), { wrap: true, weight: 'Bolder' })], centered),
+      ],
+    }],
+  };
+}
 
+function triageBlock(triage) {
+  const totals = `${plural(triage.failures, 'failure')} → ${plural(triage.totalRootCauses, 'root cause')}`;
+  const items = [{
+    type: 'ColumnSet',
+    columns: [
+      column('stretch', [text('🤖 AI Failure Triage', { weight: 'Bolder' })]),
+      column('auto', [text(`${totals} · ${triage.usedAI ? 'AI (Gemini)' : 'Heuristic'}`, { color: 'Accent', weight: 'Bolder' })]),
+    ],
+  }];
+  if (triage.summary) items.push(text(triage.summary, { wrap: true, isSubtle: true, spacing: 'Small' }));
+  triage.topCauses.forEach((rc, i) => {
+    const confidence = rc.confidence !== null ? ` · ${rc.confidence}% confidence` : '';
+    items.push(text(`**${i + 1}. ${rc.categoryLabel}** · ${plural(rc.testCount, 'test')}${confidence}`, {
+      wrap: true, spacing: i ? 'Small' : 'Medium', separator: i > 0,
+    }));
+    items.push(text(rc.title, { wrap: true }));
+    if (rc.suggestedAction) items.push(text(`**Next step:** ${rc.suggestedAction}`, { wrap: true, isSubtle: true }));
+  });
+  if (triage.remainingCount > 0) {
+    items.push(text(`+ ${plural(triage.remainingCount, 'more root cause group')} — see the QA Dashboard for full details.`, {
+      wrap: true, isSubtle: true, spacing: 'Small',
+    }));
+  }
+  return { type: 'Container', style: 'default', bleed: false, spacing: 'Medium', separator: true, items };
+}
+
+function buildCard(s, triage = null) {
+  const status = STATUS[s.status];
+  const hasResults = s.status !== 'NOT_COMPLETED';
   return {
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
     type: 'AdaptiveCard',
     version: '1.5',
     body: [
+      headerBlock(status),
+      runInfoBlock(s),
+      ...(hasResults ? resultBlocks(s, status) : []),
+      bannerBlock(s, status),
+      ...(hasResults && s.count.failed && triage ? [triageBlock(triage)] : []),
       {
-        type: 'Container',
-        style: HEADER_STYLE[s.status],
-        bleed: true,
-        items: [
-          text(`Councilbox QA · Build #${s.buildNumber}`, { size: 'Small', spacing: 'None' }),
-          text(s.headline, { size: 'Large', weight: 'Bolder', spacing: 'None' }),
-          ...(s.detail ? [text(s.detail, { spacing: 'Small' })] : []),
+        type: 'ActionSet',
+        spacing: 'Medium',
+        actions: [
+          ...(s.total ? [{ type: 'Action.OpenUrl', title: '📊 View QA Dashboard', url: s.reportUrl, style: 'positive' }] : []),
+          { type: 'Action.OpenUrl', title: '🐙 GitHub Actions', url: s.runUrl },
         ],
       },
-      text([s.branch, s.testEnv, s.duration, s.date].filter(Boolean).join(' · '), { size: 'Small', isSubtle: true }),
-      ...results,
-    ],
-    actions: [
-      ...(s.total ? [{ type: 'Action.OpenUrl', title: 'Open QA dashboard', url: s.reportUrl }] : []),
-      { type: 'Action.OpenUrl', title: 'Open GitHub run', url: s.runUrl },
     ],
   };
 }
@@ -106,7 +203,7 @@ module.exports = { buildCard };
 
 if (require.main === module) {
   if (process.env.TEAMS_WEBHOOK_URL) {
-    sendTeamsCard(process.env.TEAMS_WEBHOOK_URL, buildCard(loadRunSummary()));
+    sendTeamsCard(process.env.TEAMS_WEBHOOK_URL, buildCard(loadRunSummary(), loadTriageSummary()));
   } else {
     console.log('[send-teams-card] TEAMS_WEBHOOK_URL is missing, skipping Teams notification.');
   }

@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+
 const TRIAGE_CATEGORIES = {
   PRODUCT_BUG: '🐞 Product bug',
   LOCATOR_CHANGE: '🎯 UI / locator change',
@@ -7,6 +10,8 @@ const TRIAGE_CATEGORIES = {
   TEST_CODE_BUG: '🧩 Test code bug',
   UNKNOWN: '❓ Unknown',
 };
+
+const DEFAULT_TRIAGE_PATH = path.join('ai-triage', 'triage.json');
 
 /**
  * Redacts PII and secrets (emails, phone numbers, Spanish DNI/NIE, JWT/Bearer tokens,
@@ -60,7 +65,60 @@ function redactSensitiveData(text) {
   return out;
 }
 
+/**
+ * Reads ai-triage/triage.json (if present and non-empty) and returns a normalized
+ * summary suitable for email and MS Teams notifications.
+ */
+function loadTriageSummary(filePath = DEFAULT_TRIAGE_PATH, maxItems = 3) {
+  if (!fs.existsSync(filePath)) return null;
+
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+
+  if (!data || !data.failures || !Array.isArray(data.rootCauses) || data.rootCauses.length === 0) {
+    return null;
+  }
+
+  const groupCounts = {};
+  for (const g of data.groups || []) {
+    if (g && g.groupId) {
+      groupCounts[g.groupId] = Array.isArray(g.tests) ? g.tests.length : 0;
+    }
+  }
+
+  const rootCauses = data.rootCauses
+    .map(rc => {
+      const testCount = (rc.groupIds || []).reduce((sum, id) => sum + (groupCounts[id] || 0), 0);
+      return {
+        title: String(rc.title || 'Unknown failure').trim(),
+        category: rc.category || 'UNKNOWN',
+        categoryLabel: TRIAGE_CATEGORIES[rc.category] || rc.category || TRIAGE_CATEGORIES.UNKNOWN,
+        confidence: typeof rc.confidence === 'number' ? Math.round(rc.confidence * 100) : null,
+        evidence: rc.evidence ? String(rc.evidence).trim() : '',
+        suggestedAction: rc.suggestedAction ? String(rc.suggestedAction).trim() : '',
+        testCount,
+      };
+    })
+    .sort((a, b) => b.testCount - a.testCount);
+
+  return {
+    usedAI: Boolean(data.model),
+    model: data.model || null,
+    failures: data.failures,
+    totalRootCauses: rootCauses.length,
+    summary: data.summary ? String(data.summary).trim() : '',
+    topCauses: rootCauses.slice(0, maxItems),
+    remainingCount: Math.max(0, rootCauses.length - maxItems),
+  };
+}
+
 module.exports = {
   TRIAGE_CATEGORIES,
+  DEFAULT_TRIAGE_PATH,
+  loadTriageSummary,
   redactSensitiveData,
 };
