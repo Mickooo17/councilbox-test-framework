@@ -11,6 +11,8 @@ export interface CreateAppointmentApiOptions {
   companyId?: number;
   procedureId?: number;
   procedureTitle?: string;
+  /** 5 = video-appointment (default), 6 = process. Must match the type of the procedure. */
+  councilType?: number;
   dateStart?: Date;
   durationMinutes?: number;
   participant?: Partial<ParticipantDetails>;
@@ -100,7 +102,7 @@ export class AppointmentApiHelper {
           council: {
             name: procedureTitle,
             companyId: companyId,
-            councilType: 5,
+            councilType: options.councilType ?? 5,
             statuteId: procedureId,
             dateStart: startDate.toISOString(),
             dateEnd: endDate.toISOString(),

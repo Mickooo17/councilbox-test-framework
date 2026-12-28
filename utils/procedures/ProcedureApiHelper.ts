@@ -79,6 +79,31 @@ export class ProcedureApiHelper {
     }
 
     /**
+     * Publishes a procedure. The API creates it as a draft, and citizens only see published ones in public booking.
+     */
+    static async publishProcedure(requestContext: APIRequestContext, procedureId: number | string): Promise<void> {
+        const { graphqlUrl, headers } = await ApiAuthHelper.getAuthHeaders(requestContext);
+
+        const response = await requestContext.post(graphqlUrl, {
+            headers,
+            data: {
+                operationName: 'PublishCompanyStatute',
+                variables: { statuteId: procedureId },
+                query: `mutation PublishCompanyStatute($statuteId: ID!) {
+                    publishCompanyStatute(statuteId: $statuteId) {
+                        success
+                    }
+                }`,
+            },
+        });
+
+        const text = await response.text();
+        if (!response.ok() || JSON.parse(text).data?.publishCompanyStatute?.success !== true) {
+            throw new Error(`Failed to publish procedure ${procedureId} via API HTTP ${response.status()}: ${text}`);
+        }
+    }
+
+    /**
      * Deletes procedures by IDs via GraphQL mutation DeleteCompanyStatutes
      */
     static async deleteProceduresByIds(
