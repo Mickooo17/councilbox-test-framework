@@ -84,7 +84,7 @@ f.test.describe('LoginPage - UI Tests', () => {
     await loginPage.verifyFooterLinks();
   });
 
-  f.test('should have all required appointment access elements visible @smoke', async ({ page, appointmentLoginPage }) => {
+  f.test('should have all required appointment access elements visible @smoke', { tag: '@mobile' }, async ({ page, appointmentLoginPage }) => {
     // Act - Fixture opens /admin, so we need to navigate specifically to /login
     await page.goto(resolvePublicLoginUrl());
 
@@ -151,7 +151,7 @@ f.test.describe('LoginPage - Language Selection Tests', () => {
   ] as const;
 
   for (const lang of languages) {
-    f.test(`should select ${lang.name} language on the /login screen and display content properly ${lang.tag}`, async ({ page, loginPage }) => {
+    f.test(`should select ${lang.name} language on the /login screen and display content properly ${lang.tag}`, { tag: '@mobile' }, async ({ page, loginPage }) => {
       // Act - Navigate to the /login screen
       await page.goto(resolvePublicLoginUrl());
 
@@ -185,7 +185,7 @@ f.test.describe('LoginPage - Language Selection Tests', () => {
     }
   });
 
-  f.test('Appointment request home screen title and privacy policy link update across languages (ES, EN, CAT, GAL, EU, IT) @OVAC-5401 @OVAC-5402 @OVAC-5405 @OVAC-5406 @OVAC-5415 @OVAC-5707 @OVAC-5431 @OVAC-5434 @OVAC-5435 @OVAC-5436 @OVAC-5437 @OVAC-5438 @regression', async ({ page }) => {
+  f.test('Appointment request home screen title and privacy policy link update across languages (ES, EN, CAT, GAL, EU, IT) @OVAC-5401 @OVAC-5402 @OVAC-5405 @OVAC-5406 @OVAC-5415 @OVAC-5707 @OVAC-5431 @OVAC-5434 @OVAC-5435 @OVAC-5436 @OVAC-5437 @OVAC-5438 @regression', { tag: '@mobile' }, async ({ page }) => {
     await page.goto(resolvePublicLoginUrl(), { waitUntil: 'domcontentloaded' });
     const globeIcon = page.locator('.ri-global-line, i.ri-global-line, [class*="ri-global"]').first();
     await globeIcon.waitFor({ state: 'visible', timeout: 10000 });

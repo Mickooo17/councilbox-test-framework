@@ -2687,7 +2687,7 @@ export class AppointmentsPage extends BasePage {
   /**
    * Opens public appointment booking Step 4 (Personal details) on a fresh unauthenticated page.
    */
-  private async openPublicBookingPersonalDetailsStep(
+  async openPublicBookingPersonalDetailsStep(
     publicPage: Page,
     companyId: number = envConfig.defaults.companyId,
     procedureId: number = 3955
@@ -4700,8 +4700,6 @@ export class AppointmentsPage extends BasePage {
 
       // OVAC-5658: Click Continue with empty required fields -> verify validation blocks advancing
       const contBtn = publicPage.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
-      await contBtn.click();
-      await publicPage.waitForTimeout(400);
 
       const getFieldContainer = (labelPattern: RegExp) =>
         publicPage.locator('.cbx-inputText-allContainer, .MuiFormControl-root').filter({ hasText: labelPattern }).first();
@@ -4719,7 +4717,11 @@ export class AppointmentsPage extends BasePage {
       };
 
       // OVAC-5528: Empty Name blocks advancing
-      await expect(getFieldContainer(/^Name|^Nombre/i)).toContainText(/Required|Obligatorio/i, { timeout: 5000 });
+      // The form ignores a click made right after the step opens, so click until the validation answers
+      await expect(async () => {
+        await contBtn.click();
+        await expect(getFieldContainer(/^Name|^Nombre/i)).toContainText(/Required|Obligatorio/i, { timeout: 1500 });
+      }).toPass({ timeout: 15000 });
 
       // OVAC-5526: Populate all required fields EXCEPT Surname and verify Surname blocks advancing
       await fillByLabel(/Identification No\.|NIF|Número de identificación/i, '12345678Z');

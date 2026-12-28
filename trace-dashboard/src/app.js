@@ -30,6 +30,7 @@
   const date = value => { const d = new Date(value); return Number.isNaN(d.getTime()) ? 'Unknown date' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
   const allAttachments = () => report.tests.flatMap((test, testIndex) => test.attempts.flatMap((attempt, attemptIndex) => (attempt.attachments || []).map(a => ({ ...a, test, testIndex, attemptIndex }))));
   const projects = () => [...new Set(report.tests.map(t => t.project || 'default'))];
+  const isMobile = test => /^mobile/i.test(test.project || '');
   const counts = () => summary(report.tests);
   const retries = test => test.retryCount || Math.max(0, test.attempts.length - 1);
   const failureText = test => test.attempts.flatMap(a => a.errors || []).join('\n');
@@ -63,6 +64,7 @@
         templates: 'Templates',
         activity: 'Activity',
         support: 'Support',
+        mobile: 'Participant',
       };
       return map[name] || name.charAt(0).toUpperCase() + name.slice(1);
     }
@@ -74,7 +76,9 @@
   function nonJiraTags(test) {
     const raw = [...(test.tags || []), ...((test.title || '').match(/@[a-zA-Z0-9_-]+/g) || [])];
     return [...new Set(raw.map(t => (t.startsWith('@') ? t : `@${t}`).toLowerCase()))]
-      .filter(t => !/^@(?:ovac|xr)-\d+$/i.test(t) && !/^@xr-api-/i.test(t));
+      .filter(t => !/^@(?:ovac|xr)-\d+$/i.test(t) && !/^@xr-api-/i.test(t))
+      // Selects the tests for the phone projects, but also sits on their PC run; the device badge says where it ran
+      .filter(t => t !== '@mobile');
   }
   const allTags = () => [...new Set(report.tests.flatMap(nonJiraTags))].sort();
   function cleanTitle(title) {
@@ -82,9 +86,8 @@
     return cleaned || String(title || '');
   }
   function tagPills(test) {
-    const tags = nonJiraTags(test);
-    if (!tags.length) return '';
-    return tags.map(t => `<span class="tag-badge ${t === '@smoke' ? 'tag-smoke' : ''}">${esc(t)}</span>`).join('');
+    const device = isMobile(test) ? `<span class="tag-badge tag-device">📱 ${esc(test.project.replace(/^mobile\s*/i, ''))}</span>` : '';
+    return device + nonJiraTags(test).map(t => `<span class="tag-badge ${t === '@smoke' ? 'tag-smoke' : ''}">${esc(t)}</span>`).join('');
   }
   function extractJiraIds(test) {
     const raw = [test.title || '', ...(test.tags || [])].join(' ');
@@ -237,9 +240,14 @@
   function renderProjects() {
     const mods = modules().map(m => ({ name: m, counts: summary(report.tests.filter(t => moduleFor(t) === m)) }))
       .sort((a, b) => (b.counts.failed - a.counts.failed) || (b.counts.total - a.counts.total));
-    return `<section class="panel"><div class="panel-heading"><h2>Results by module</h2><span>${mods.length} TOTAL</span></div><div class="project-list module-list">${mods.map(({ name, counts: c }) => {
-      return `<button class="project-item module-item" data-module="${esc(name)}" title="Filter tests in ${esc(name)}"><div class="project-title"><span>${icon('tests')}${esc(name)}</span><small>${c.passed + c.flaky}/${c.total} passed${c.failed ? ` · <strong class="mod-fail">${c.failed} failed</strong>` : ''}</small></div><div class="stacked-bar" role="img" aria-label="${esc(name)}: ${c.passed} passed, ${c.failed} failed, ${c.flaky} flaky, ${c.skipped} skipped">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span class="${s}" style="width:${c[s] / (c.total || 1) * 100}%"></span>`).join('')}</div></button>`;
-    }).join('') || '<p class="muted">No modules recorded.</p>'}</div><div class="project-footer">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span><span class="dot ${s}"></span>${label(s)}</span>`).join('')}</div></section>`;
+    const row = (name, c, target) => `<button class="project-item module-item" ${target} title="Filter tests in ${esc(name)}"><div class="project-title"><span>${icon('tests')}${esc(name)}</span><small>${c.passed + c.flaky}/${c.total} passed${c.failed ? ` · <strong class="mod-fail">${c.failed} failed</strong>` : ''}</small></div><div class="stacked-bar" role="img" aria-label="${esc(name)}: ${c.passed} passed, ${c.failed} failed, ${c.flaky} flaky, ${c.skipped} skipped">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span class="${s}" style="width:${c[s] / (c.total || 1) * 100}%"></span>`).join('')}</div></button>`;
+    const phones = projects().filter(p => isMobile({ project: p }));
+    const platforms = phones.length && phones.length < projects().length
+      ? `<div class="panel-heading"><h2>PC and mobile</h2></div><div class="project-list module-list">${[
+        row('🖥️ PC', summary(report.tests.filter(t => !isMobile(t))), 'data-platform="pc"'),
+        row('📱 Mobile', summary(report.tests.filter(isMobile)), 'data-platform="mobile"'),
+      ].join('')}</div>` : '';
+    return `<section class="panel">${platforms}<div class="panel-heading"><h2>Results by module</h2><span>${mods.length} TOTAL</span></div><div class="project-list module-list">${mods.map(({ name, counts: c }) => row(name, c, `data-module="${esc(name)}"`)).join('') || '<p class="muted">No modules recorded.</p>'}</div><div class="project-footer">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span><span class="dot ${s}"></span>${label(s)}</span>`).join('')}</div></section>`;
   }
 
   function renderSnapshot() {
@@ -261,7 +269,8 @@
     let tests = report.tests.map((t, index) => ({ ...t, index }));
     if (state.view === 'failures') tests = tests.filter(t => t.status === 'failed');
     if (state.status !== 'all') tests = tests.filter(t => t.status === state.status);
-    if (state.project !== 'all') tests = tests.filter(t => (t.project || 'default') === state.project);
+    if (state.project === 'pc' || state.project === 'mobile') tests = tests.filter(t => isMobile(t) === (state.project === 'mobile'));
+    else if (state.project !== 'all') tests = tests.filter(t => (t.project || 'default') === state.project);
     if (state.module !== 'all') tests = tests.filter(t => moduleFor(t) === state.module);
     if (state.tag !== 'all') tests = tests.filter(t => nonJiraTags(t).includes(state.tag));
     if (state.query.trim()) {
@@ -281,7 +290,7 @@
     const start = (state.page - 1) * state.pageSize, rows = filtered.slice(start, start + state.pageSize);
     const options = state.view === 'failures' ? ['failed'] : ['all', 'passed', 'failed', 'flaky', 'skipped'];
     const projList = projects(), modList = modules(), tagList = allTags();
-    return `<section class="panel table-panel" aria-label="Test results"><div class="table-toolbar"><div class="filter-tabs" role="group" aria-label="Filter by test status">${options.map(s => `<button class="filter-tab ${state.status === s ? 'active' : ''}" data-status="${s}" aria-pressed="${state.status === s}">${s === 'all' ? 'All tests' : label(s)}<small>${s === 'all' ? c.total : c[s]}</small></button>`).join('')}</div><div class="table-actions"><label class="search-wrap">${icon('search')}<input id="test-search" type="search" placeholder="Search tests…" aria-label="Search tests" value="${esc(state.query)}"><kbd>/</kbd></label><select id="module-filter" aria-label="Filter module"><option value="all">All modules</option>${modList.map(m => `<option value="${esc(m)}" ${state.module === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>${tagList.length ? `<select id="tag-filter" aria-label="Filter tag"><option value="all">All tags</option>${tagList.map(tg => `<option value="${esc(tg)}" ${state.tag === tg ? 'selected' : ''}>${esc(tg)}</option>`).join('')}</select>` : ''}${projList.length > 1 ? `<select id="project-filter" aria-label="Filter project"><option value="all">All projects</option>${projList.map(p => `<option value="${esc(p)}" ${state.project === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}</div></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col"><button class="table-sort" data-sort="name">Test name ${state.sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">Status</th><th scope="col">Module</th><th scope="col"><button class="table-sort" data-sort="duration">Duration ${state.sort === 'duration' ? '↓' : '↕'}</button></th><th scope="col">Retries</th><th scope="col"><span class="muted">Detail</span></th></tr></thead><tbody>${rows.map(t => `<tr><td class="test-cell"><button class="test-title" data-test="${t.index}">${esc(cleanTitle(t.title))}</button><div class="test-file">${esc(t.file)}${t.line ? `:${t.line}` : ''}${jiraBadges(t)}</div></td><td>${badge(t.status)}</td><td><span class="browser-label">${esc(moduleFor(t))}</span></td><td class="duration">${esc(duration(t.duration))}</td><td class="retry-cell">${retries(t) || '—'}</td><td><button class="row-open" data-test="${t.index}" aria-label="Open ${esc(cleanTitle(t.title))}">${icon('chevron')}</button></td></tr>`).join('')}</tbody></table></div>` : empty('No matching tests', hasFilters ? 'Try a different search or clear the filters.' : 'This run did not record any tests.', 'search')}
+    return `<section class="panel table-panel" aria-label="Test results"><div class="table-toolbar"><div class="filter-tabs" role="group" aria-label="Filter by test status">${options.map(s => `<button class="filter-tab ${state.status === s ? 'active' : ''}" data-status="${s}" aria-pressed="${state.status === s}">${s === 'all' ? 'All tests' : label(s)}<small>${s === 'all' ? c.total : c[s]}</small></button>`).join('')}</div><div class="table-actions"><label class="search-wrap">${icon('search')}<input id="test-search" type="search" placeholder="Search tests…" aria-label="Search tests" value="${esc(state.query)}"><kbd>/</kbd></label><select id="module-filter" aria-label="Filter module"><option value="all">All modules</option>${modList.map(m => `<option value="${esc(m)}" ${state.module === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>${tagList.length ? `<select id="tag-filter" aria-label="Filter tag"><option value="all">All tags</option>${tagList.map(tg => `<option value="${esc(tg)}" ${state.tag === tg ? 'selected' : ''}>${esc(tg)}</option>`).join('')}</select>` : ''}${projList.length > 1 ? `<select id="project-filter" aria-label="Filter project"><option value="all">PC and mobile</option><option value="pc" ${state.project === 'pc' ? 'selected' : ''}>PC</option><option value="mobile" ${state.project === 'mobile' ? 'selected' : ''}>All phones</option>${projList.map(p => `<option value="${esc(p)}" ${state.project === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}</div></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th scope="col"><button class="table-sort" data-sort="name">Test name ${state.sort === 'name' ? '↑' : '↕'}</button></th><th scope="col">Status</th><th scope="col">Module</th><th scope="col"><button class="table-sort" data-sort="duration">Duration ${state.sort === 'duration' ? '↓' : '↕'}</button></th><th scope="col">Retries</th><th scope="col"><span class="muted">Detail</span></th></tr></thead><tbody>${rows.map(t => `<tr><td class="test-cell"><button class="test-title" data-test="${t.index}">${esc(cleanTitle(t.title))}</button><div class="test-file">${esc(t.file)}${t.line ? `:${t.line}` : ''}${jiraBadges(t)}</div></td><td>${badge(t.status)}</td><td><span class="browser-label">${esc(moduleFor(t))}</span></td><td class="duration">${esc(duration(t.duration))}</td><td class="retry-cell">${retries(t) || '—'}</td><td><button class="row-open" data-test="${t.index}" aria-label="Open ${esc(cleanTitle(t.title))}">${icon('chevron')}</button></td></tr>`).join('')}</tbody></table></div>` : empty('No matching tests', hasFilters ? 'Try a different search or clear the filters.' : 'This run did not record any tests.', 'search')}
       <div class="table-footer"><span role="status">${filtered.length ? `Showing ${start + 1}–${start + rows.length} of ${filtered.length} tests` : '0 tests'}${filtered.length !== report.tests.length ? ` · ${report.tests.length} in this run` : ''}${hasFilters ? ' <button class="button-link clear-filters" id="clear-filters">Clear filters</button>' : ''}</span><div class="pagination"><button data-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''} aria-label="Previous page">←</button><span>${state.page} / ${pages}</span><button data-page="${state.page + 1}" ${state.page >= pages ? 'disabled' : ''} aria-label="Next page">→</button></div></div></section>`;
   }
 
@@ -364,6 +373,7 @@
     if (!el || el.disabled) return;
     if (el.dataset.nav) { event.preventDefault(); navigate(el.dataset.nav); }
     else if (el.dataset.stat) { navigate('tests'); state.status = el.dataset.stat; render(); }
+    else if (el.dataset.platform) { navigate('tests'); state.project = el.dataset.platform; render(); }
     else if (el.dataset.module) { navigate('tests'); state.module = el.dataset.module; render(); }
     else if (el.dataset.status) { state.status = el.dataset.status; state.page = 1; refreshTable(); }
     else if (el.id === 'clear-filters') { state.status = state.view === 'failures' ? 'failed' : 'all'; state.query = ''; state.project = 'all'; state.module = 'all'; state.tag = 'all'; state.page = 1; refreshTable(); $('test-search')?.focus(); }

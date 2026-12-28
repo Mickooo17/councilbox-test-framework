@@ -1630,7 +1630,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('Verify Spain is excluded from the country list when "European Document (CUE)" is selected during appointment creation and management - Participant @OVAC-5616 @regression', async ({
+  test('Verify Spain is excluded from the country list when "European Document (CUE)" is selected during appointment creation and management - Participant @OVAC-5616 @regression', { tag: '@mobile' }, async ({
     appointmentsPage,
     browser,
   }) => {
@@ -1643,7 +1643,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('The user is able not able to request prior appointment for the meeting without populating "TIN" field @OVAC-5525 @regression', async ({
+  test('The user is able not able to request prior appointment for the meeting without populating "TIN" field @OVAC-5525 @regression', { tag: '@mobile' }, async ({
     appointmentsPage,
     browser,
   }) => {
@@ -2636,7 +2636,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('Public booking: Personal details validates ES phone prefix, required Name/Surname/Email, invalid Email, and Terms acceptance @OVAC-5273 @OVAC-5512 @OVAC-5514 @OVAC-5516 @OVAC-5526 @OVAC-5528 @OVAC-5658 @regression', async ({
+  test('Public booking: Personal details validates ES phone prefix, required Name/Surname/Email, invalid Email, and Terms acceptance @OVAC-5273 @OVAC-5512 @OVAC-5514 @OVAC-5516 @OVAC-5526 @OVAC-5528 @OVAC-5658 @regression', { tag: '@mobile' }, async ({
     appointmentsPage,
     browser,
   }) => {

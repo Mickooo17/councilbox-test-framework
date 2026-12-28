@@ -34,6 +34,9 @@ npm test
 npm run smoke
 npm run regression
 
+# Run the participant tests on phone profiles (needs: npx playwright install chromium webkit)
+npm run mobile
+
 # Run a single project or file
 npx playwright test --project=Chromium tests/loginTests.spec.ts
 
@@ -46,6 +49,7 @@ npm run test-ui
 Defined in `playwright.config.ts`:
 - `setup` — authenticates via GraphQL API (`utils/ApiAuthHelper.ts`) and saves session state to `playwright/.auth/`.
 - `Chromium`, `Firefox`, `WebKit`, `Edge` — cross-browser projects (account-mutating specs like `passwordExpiration.spec.ts` run only in `Chromium`).
+- `Mobile Android` (Pixel 7, Chromium), `Mobile iOS` (iPhone 15, WebKit) — only tests tagged `@mobile`: what participants use on their phones. Specs in `tests/mobile/` run only here. These emulate a phone; camera, microphone and Samsung Internet still need a real device.
 
 ## Quality Checks
 
@@ -80,7 +84,7 @@ Override defaults with `GEMINI_MODEL` and `GEMINI_THINKING_LEVEL`.
 ## CI/CD (GitHub Actions)
 
 - **`.github/workflows/playwright.yml`** — runs `npm run typecheck` and `npm run lint` on pushes and pull requests to `main`.
-- **`.github/workflows/e2e-tests.yml`** — scheduled weekday run (`06:00 UTC`) across 3 shards (2 workers each = 6 total) and manual dispatch (`test_file`, `test_title`, `send_email`). Merges shard results, generates Allure reports, runs AI Failure Triage, deploys to GitHub Pages (keeps last 5 builds), and sends email & MS Teams notifications.
+- **`.github/workflows/e2e-tests.yml`** — scheduled weekday run (`06:00 UTC`) in 4 jobs: 3 PC shards (`Chromium`) and one `Mobile` job (both phone projects), 2 workers each. Manual dispatch takes `platform` (PC, Mobile or both), `test_file`, `test_title` and `send_email`. The dashboard, email and Teams card show PC and mobile results separately. Merges shard results, generates Allure reports, runs AI Failure Triage, deploys to GitHub Pages (keeps last 5 builds), and sends email & MS Teams notifications.
 - **`.github/workflows/cleanup-staging.yml`** — weekly Sunday run (`04:00 UTC`) and manual dispatch (`dry_run` defaults to `true`) that removes strictly prefixed orphaned automation users (`AUTO_NAME_*` / `auto_user_*@test*.com`) and procedures (`Automation Procedure *`) from staging (hard-blocked on `prod`).
 
 Local preview:

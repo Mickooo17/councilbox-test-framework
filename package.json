@@ -9,6 +9,7 @@
     "test-ui": "npx playwright test --ui",
     "smoke": "npx playwright test --grep \"@smoke\"",
     "regression": "npx playwright test --grep \"@regression\"",
+    "mobile": "npx playwright test --project=\"Mobile Android\" --project=\"Mobile iOS\"",
     "report": "node generate-allure-meta.js && allure generate allure-results --clean -o allure-report && npx allure open allure-report",
     "clean": "node clean-folders.js",
     "lint": "eslint .",

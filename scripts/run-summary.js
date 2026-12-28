@@ -6,7 +6,7 @@
  *   ai-triage/triage.json       root causes
  *   all-blob-reports/*.zip      one per shard that delivered results
  *   gh-pages-temp/builds/<n>/   previous dashboards (left there by deploy-dashboard-gh-pages.js), for the comparison
- * Writes run-summary.json and, in GitHub Actions, the `subject` output.
+ * Writes run-summary.json and, in GitHub Actions, the `subject` and `status` outputs.
  *
  * A run counts as passed only when results arrived from every shard: no results is never reported as success.
  */
@@ -20,7 +20,9 @@ const REPO = process.env.GITHUB_REPOSITORY || 'Mickooo17/councilbox-test-framewo
 const PAGES_URL = `https://${REPO.split('/')[0].toLowerCase()}.github.io/${REPO.split('/')[1]}/`;
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const testKey = t => `${t.suite || ''}|${t.title}`;
+const isMobile = t => /^mobile/i.test(t.project || '');
+// Some tests run on PC and on phones, and each is its own result
+const testKey = t => `${t.project || ''}|${t.suite || ''}|${t.title}`;
 const passRateOf = (tests, count) => (tests.length ? Math.round(((count.passed + count.flaky) / tests.length) * 100) : null);
 
 function readJson(file) {
@@ -31,6 +33,16 @@ function countStatuses(tests) {
   const count = { passed: 0, failed: 0, flaky: 0, skipped: 0 };
   for (const t of tests) count[t.status in count ? t.status : 'failed']++;
   return count;
+}
+
+/** Results on PC and on phones apart; empty when the run had only one of them. */
+function splitByPlatform(tests) {
+  const split = [['PC', tests.filter(t => !isMobile(t))], ['Mobile', tests.filter(isMobile)]];
+  if (split.some(([, list]) => !list.length)) return [];
+  return split.map(([name, list]) => {
+    const count = countStatuses(list);
+    return { name, total: list.length, count, passRate: passRateOf(list, count) };
+  });
 }
 
 /** The report data embedded in a published single-file dashboard. */
@@ -103,7 +115,7 @@ function loadCauses(triage, tests, previous) {
       const entries = (rc.groupIds || []).flatMap(id => groups.get(id) || []);
       const found = entries.map(e => byId.get(e.testId) || tests.find(t => t.title === e.name)).filter(Boolean);
       return {
-        title: String(rc.title || 'Unknown failure').trim(),
+        title: String(rc.title || 'Unknown failure').trim() + (found.length && found.every(isMobile) ? ' (mobile only)' : ''),
         category: TRIAGE_CATEGORIES[rc.category] ? rc.category : 'UNKNOWN',
         tests: entries.length,
         issues: [...new Set(entries.flatMap(e => e.name.match(/\b(?:OVAC|XR)-\d+/g)?.slice(0, 1) || []))],
@@ -114,10 +126,12 @@ function loadCauses(triage, tests, previous) {
     .sort((a, b) => b.tests - a.tests);
 }
 
-/** Shards that should have delivered results; a run of one file or title uses only the first shard. */
+/** Shards that should have delivered results; a run of one file or title uses only the first shard of each platform. */
 function shardInfo(env) {
   const targeted = Boolean(env.TEST_FILE || env.TEST_TITLE);
-  const expected = targeted ? 1 : Number(env.EXPECTED_SHARDS) || 0;
+  const expected = [['PC', env.EXPECTED_PC_SHARDS], ['Mobile', env.EXPECTED_MOBILE_SHARDS]]
+    .filter(([platform]) => ['', 'PC and mobile', platform].includes(env.RUN_PLATFORM || ''))
+    .reduce((sum, [, shards]) => sum + (targeted ? Math.min(1, Number(shards) || 0) : Number(shards) || 0), 0);
   let received = 0;
   try { received = fs.readdirSync('all-blob-reports').filter(f => f.endsWith('.zip')).length; } catch { /* no reports */ }
   return { expected, received, targeted };
@@ -195,6 +209,7 @@ function buildRunSummary(env = process.env) {
     total: tests.length,
     count,
     passRate: passRateOf(tests, count),
+    platforms: splitByPlatform(tests),
     shards,
     comparison: compare(tests, previous),
     usedAI: false,
@@ -221,13 +236,20 @@ function loadRunSummary() {
   return readJson(SUMMARY_FILE) || buildRunSummary();
 }
 
-module.exports = { buildRunSummary, loadRunSummary, pickCauses, plural, JIRA_URL: 'https://councilbox.atlassian.net/browse/' };
+/** "318 of 320 passed, 2 failed"; tests that passed on a retry count as passed. */
+function platformText({ total, count }) {
+  const parts = [`${count.passed + count.flaky} of ${total} passed`];
+  for (const status of ['failed', 'flaky', 'skipped']) if (count[status]) parts.push(`${count[status]} ${status}`);
+  return parts.join(', ');
+}
+
+module.exports = { buildRunSummary, loadRunSummary, pickCauses, platformText, plural, JIRA_URL: 'https://councilbox.atlassian.net/browse/' };
 
 if (require.main === module) {
   const summary = buildRunSummary();
   fs.writeFileSync(SUMMARY_FILE, JSON.stringify(summary, null, 2));
   if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, `subject=${summary.subject.replace(/[\r\n]+/g, ' ')}\n`);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT, `subject=${summary.subject.replace(/[\r\n]+/g, ' ')}\nstatus=${summary.status}\n`);
   }
   console.log(`[run-summary] ${summary.status}: ${summary.subject}`);
   if (summary.comparison) console.log('[run-summary] Compared with:', JSON.stringify(summary.comparison));

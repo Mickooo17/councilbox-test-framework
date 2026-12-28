@@ -12,7 +12,7 @@ f.test.use({ storageState: { cookies: [], origins: [] } });
  * Covers Jira issues: XR-2281, XR-2282, and XR-2284
  */
 
-f.test.describe('Appointment Login - Access Validation Tests', () => {
+f.test.describe('Appointment Login - Access Validation Tests', { tag: '@mobile' }, () => {
   f.test.beforeEach(async ({ page }) => {
     // Navigate specifically to /login page for appointment access
     await page.goto(resolvePublicLoginUrl());

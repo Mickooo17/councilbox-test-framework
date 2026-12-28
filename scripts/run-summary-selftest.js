@@ -11,7 +11,7 @@ const { buildRunSummary } = require('./run-summary');
 const { buildEmailHtml } = require('./generate-email-html');
 const { buildCard } = require('./send-teams-card');
 
-const result = (title, status) => ({ id: title, title, suite: 'S', status, attempts: [] });
+const result = (title, status, project = 'Chromium') => ({ id: `${title}:${project}`, title, suite: 'S', project, status, attempts: [] });
 const report = tests => ({ schemaVersion: 1, startTime: '2026-12-26T02:28:00Z', duration: 3360000, tests });
 
 /** Runs buildRunSummary in an empty folder that looks like the CI workspace. */
@@ -30,11 +30,11 @@ function summarize({ tests, previous = {}, zips = 3, causes = [], env = {} }) {
   write('ai-triage/triage.json', JSON.stringify({
     model: 'm',
     rootCauses: causes.map((c, i) => ({ title: c.title, category: c.category, groupIds: [`G${i}`] })),
-    groups: causes.map((c, i) => ({ groupId: `G${i}`, tests: c.tests.map(t => ({ testId: t, name: t })) })),
+    groups: causes.map((c, i) => ({ groupId: `G${i}`, tests: c.tests.map(t => ({ testId: t.includes(':') ? t : `${t}:Chromium`, name: t.split(':')[0] })) })),
   }));
   try {
     process.chdir(dir);
-    return buildRunSummary({ BUILD_NUMBER: '10', EXPECTED_SHARDS: '3', TEST_JOB_RESULT: 'success', ...env });
+    return buildRunSummary({ BUILD_NUMBER: '10', EXPECTED_PC_SHARDS: '3', TEST_JOB_RESULT: 'success', ...env });
   } finally {
     process.chdir(cwd);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -109,4 +109,33 @@ test('product bugs come first, and single-test causes of other kinds stay on the
   assert.match(html, /browse\/OVAC-1"/);
   assert.match(html, /1 more cause on the dashboard/);
   assert.doesNotMatch(html, /Small cause/);
+});
+
+test('the same test on PC and on a phone is two results, shown and compared apart', () => {
+  const s = summarize({
+    tests: [result('a', 'passed'), result('b', 'passed'), result('a', 'failed', 'Mobile iOS'), result('b', 'flaky', 'Mobile Android')],
+    previous: { 9: [result('a', 'failed'), result('b', 'passed'), result('a', 'passed', 'Mobile iOS')] },
+    causes: [{ title: 'Button is cut off', category: 'PRODUCT_BUG', tests: ['a:Mobile iOS'] }],
+  });
+  assert.deepEqual(s.platforms.map(p => [p.name, p.total, p.count.failed, p.passRate]), [['PC', 2, 0, 100], ['Mobile', 2, 1, 50]]);
+  assert.deepEqual([s.comparison.newFailures, s.comparison.newlyBroken, s.comparison.fixed], [1, 1, 1]);
+  assert.equal(s.causes[0].title, 'Button is cut off (mobile only)');
+  assert.match(buildEmailHtml(s), /PC and mobile.*1 of 2 passed, 1 failed, 1 flaky/s);
+  assert.match(JSON.stringify(buildCard(s)), /\*\*Mobile:\*\* 1 of 2 passed, 1 failed, 1 flaky \(50%\)/);
+});
+
+test('a run with one platform shows no split', () => {
+  const s = summarize({ tests: [result('a', 'passed')] });
+  assert.deepEqual(s.platforms, []);
+  assert.doesNotMatch(buildEmailHtml(s) + JSON.stringify(buildCard(s)), /PC and mobile|\*\*PC/);
+});
+
+test('the expected number of shards follows the chosen platform', () => {
+  const expected = env => summarize({ tests: [result('a', 'passed')], env: { EXPECTED_MOBILE_SHARDS: '1', ...env } }).shards.expected;
+  assert.equal(expected({}), 4);
+  assert.equal(expected({ RUN_PLATFORM: 'PC and mobile' }), 4);
+  assert.equal(expected({ RUN_PLATFORM: 'PC' }), 3);
+  assert.equal(expected({ RUN_PLATFORM: 'Mobile' }), 1);
+  assert.equal(expected({ TEST_TITLE: 'x' }), 2);
+  assert.equal(expected({ TEST_TITLE: 'x', RUN_PLATFORM: 'Mobile' }), 1);
 });
