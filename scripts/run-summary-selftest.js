@@ -47,13 +47,22 @@ test('no results is never reported as passed', () => {
     assert.equal(s.status, 'NOT_COMPLETED');
     assert.match(s.subject, /not completed/);
     assert.doesNotMatch(buildEmailHtml(s), /\d% passed/);
-    assert.doesNotMatch(JSON.stringify(buildCard(s)), /\d% passed/);
+    const card = JSON.stringify(buildCard(s));
+    assert.match(card, /NO RESULTS/);
+    assert.doesNotMatch(card, /\d% passed|✔/);
   }
 });
 
 test('a missing shard, or a failed job without a failed test, is not a pass', () => {
   assert.equal(summarize({ tests: [result('a', 'passed')], zips: 2 }).status, 'INCOMPLETE');
   assert.equal(summarize({ tests: [result('a', 'passed')], env: { TEST_JOB_RESULT: 'failure' } }).status, 'INCOMPLETE');
+});
+
+test('the Teams card counts retried tests as passed and warns about missing shards', () => {
+  const s = summarize({ tests: [result('a', 'flaky'), result('b', 'passed')], zips: 2 });
+  const card = JSON.stringify(buildCard(s));
+  assert.match(card, /"PASSED".{0,200}"text":"2"/);
+  assert.match(card, /INCOMPLETE.*2 of 3 shards/);
 });
 
 test('a run of one file needs only one shard', () => {
@@ -73,6 +82,7 @@ test('failures are compared with the last comparable run', () => {
   });
   assert.deepEqual(s.comparison, { build: '8', passRate: 33, newFailures: 2, newlyBroken: 1, stillFailing: 1, fixed: 1 });
   assert.equal(s.headline, '3 tests failed, 2 of them new');
+  assert.match(JSON.stringify(buildCard(s)), /Since run #8: 2 new failures, 1 still failing, 1 fixed\. Pass rate 33% → 25%\./);
   assert.deepEqual(s.causes.map(c => [c.title, c.history.label]), [['BC', 'New'], ['A', '3+ runs in a row']]);
 });
 
@@ -80,7 +90,7 @@ test('the first run ever has no comparison and still renders', () => {
   const s = summarize({ tests: [result('a', 'failed')] });
   assert.equal(s.comparison, null);
   assert.match(buildEmailHtml(s), /1 test failed/);
-  assert.ok(buildCard(s));
+  assert.match(JSON.stringify(buildCard(s)), /1 failed test\(s\) out of 1/);
 });
 
 test('product bugs come first, and single-test causes of other kinds stay on the dashboard', () => {
@@ -97,7 +107,4 @@ test('product bugs come first, and single-test causes of other kinds stay on the
   assert.match(html, /browse\/OVAC-1"/);
   assert.match(html, /1 more cause on the dashboard/);
   assert.doesNotMatch(html, /Small cause/);
-  const card = JSON.stringify(buildCard(s).body);
-  assert.match(card, /OVAC-1/);
-  assert.doesNotMatch(card, /Other causes|Small cause/);
 });

@@ -70,7 +70,7 @@ After CI runs, `scripts/ai-triage.js` analyzes failures from `allure-results/`:
 - Redacts PII and secrets (emails, phone numbers, Spanish DNI/NIE, JWT/Bearer tokens, passwords, sensitive ARIA fields, and person names from forms and tables) before sending payloads to Gemini. Names become `[PERSON_n]`.
 - `npm run test:triage` checks this logic offline.
 
-The email (`scripts/generate-email-html.js`) and the shorter MS Teams card (`scripts/send-teams-card.js`) both use `scripts/run-summary.js`, which:
+The email (`scripts/generate-email-html.js`) and the MS Teams card (`scripts/send-teams-card.js`) both use `scripts/run-summary.js`, which:
 - Compares the run with the previous dashboards on `gh-pages`: new, still failing and fixed tests.
 - Lists possible product bugs first, then causes that break several tests (email only).
 - Reports `run not completed` or `run incomplete` when results are missing, never `passed`.
