@@ -11,7 +11,7 @@ export interface CreateAppointmentApiOptions {
   companyId?: number;
   procedureId?: number;
   procedureTitle?: string;
-  /** 5 = video-appointment (default), 6 = process. Must match the type of the procedure. */
+  /** 5 = video-appointment (default), 6 = process, 7 = in-person appointment. Must match the type of the procedure. */
   councilType?: number;
   dateStart?: Date;
   durationMinutes?: number;
