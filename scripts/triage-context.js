@@ -101,6 +101,26 @@ function visibleTexts(snapshot) {
   return out;
 }
 
+/** Main menu of the app in each language: always on admin pages, and never typed by a user. */
+const MENU = {
+  English: ['Activity', 'Appointments', 'Processes', 'Procedures', 'Templates', 'Documents', 'Entities', 'Users'],
+  Spanish: ['Actividad', 'Citas', 'Gestiones', 'Trámites', 'Plantillas', 'Documentación', 'Entidades', 'Usuarios'],
+  Catalan: ['Activitat', 'Cites', 'Gestions', 'Tràmits', 'Plantilles', 'Documentació', 'Entitats', 'Usuaris'],
+  Basque: ['Ekintzak', 'Hitzorduak', 'Kudeaketak', 'Izapideak', 'Txantiloiak', 'Dokumentazioa', 'Entitateak', 'Erabiltzaileak'],
+  Galician: ['Actividade', 'Citas', 'Xestións', 'Trámites', 'Modelos', 'Documentación', 'Entidades', 'Usuarios'],
+  Italian: ['Attività', 'Appuntamenti', 'Gestioni', 'Procedure', 'Modelli', 'Documentazione', 'Entità', 'Utenti'],
+};
+const TESTED_LANGUAGES = ['English', 'Spanish']; // the locators are written for these two
+
+/** Language of the page, read from its main menu; null when there is no menu (e.g. the participant's pages). */
+function pageLanguage(snapshot) {
+  const texts = new Set(visibleTexts(snapshot).map(t => t.text));
+  const [best, second] = Object.entries(MENU)
+    .map(([language, items]) => ({ language, found: items.filter(i => texts.has(i)).length }))
+    .sort((a, b) => b.found - a.found);
+  return best.found >= 4 && best.found > second.found ? best.language : null;
+}
+
 /** Texts the failed locator was looking for, read from the locator printed in the error. */
 function locatorTargets(error) {
   const locator = (error.match(/^\s*Locator:\s*(.+)$/m) || error.match(/waiting for (.+?)(?: to be \w+)?$/m) || [])[1] || '';
@@ -242,5 +262,5 @@ function createRedactor(snapshots = [], people = knownPeople()) {
 
 module.exports = {
   parseErrorContext, compactSnapshot, fitText, fitError, cleanError, cleanDiagnostics,
-  locatorFacts, keywordsFrom, createRedactor,
+  locatorFacts, keywordsFrom, createRedactor, pageLanguage, TESTED_LANGUAGES,
 };

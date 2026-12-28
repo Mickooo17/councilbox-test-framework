@@ -4,7 +4,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseErrorContext, cleanError, fitText, locatorFacts, createRedactor } = require('./triage-context');
+const { parseErrorContext, cleanError, fitText, locatorFacts, createRedactor, pageLanguage } = require('./triage-context');
 const { buildPayload, verifyTriage, heuristicCategory } = require('./ai-triage');
 
 const LICENSES_ERROR = `Error: expect(locator).toBeVisible() failed
@@ -100,6 +100,36 @@ test('a category is accepted only with a quote that is in the data', () => {
   // The renamed element has to be on the page: quoting the error is not enough
   assert.equal(run({ category: 'LOCATOR_CHANGE', quotes: ['expect(locator).toBeVisible() failed'] }).category, 'UNKNOWN');
   assert.equal(run({ category: 'LOCATOR_CHANGE', quotes: ['tab "Plan"'] }).category, 'LOCATOR_CHANGE');
+});
+
+const BASQUE_PAGE = ['Ekintzak', 'Hitzorduak', 'Kudeaketak', 'Izapideak', 'Txantiloiak'].map(t => `- link "${t}"`).join('\n') + '\n- button "Jarraitu"';
+const ENGLISH_PAGE = ['Activity', 'Appointments', 'Processes', 'Procedures', 'Users'].map(t => `- link "${t}"`).join('\n') + '\n- button "Next"';
+
+test('the page language is read from the main menu', () => {
+  assert.equal(pageLanguage(BASQUE_PAGE), 'Basque');
+  assert.equal(pageLanguage(ENGLISH_PAGE), 'English');
+  const menu = items => items.map(t => `- paragraph: ${t}`).join('\n');
+  assert.equal(pageLanguage(menu(['Actividade', 'Citas', 'Xestións', 'Trámites', 'Modelos', 'Usuarios'])), 'Galician');
+  assert.equal(pageLanguage(menu(['Actividad', 'Citas', 'Gestiones', 'Trámites', 'Plantillas', 'Usuarios'])), 'Spanish');
+  assert.equal(pageLanguage(menu(['Citas', 'Trámites', 'Entidades', 'Usuarios'])), null); // Spanish or Galician
+  assert.equal(pageLanguage('- heading "Waiting room"'), null);
+});
+
+test('a page in the wrong language is not a locator change', () => {
+  const verify = (items, quote) => {
+    const payload = buildPayload([group(items)]);
+    return verifyTriage({ rootCauses: [cause({ category: 'LOCATOR_CHANGE', quotes: [quote], suggestedAction: 'Add Jarraitu to the locator' })] }, payload).rootCauses[0];
+  };
+  const basque = verify([failure({ snapshot: BASQUE_PAGE })], 'button "Jarraitu"');
+  assert.equal(basque.category, 'TEST_DATA');
+  assert.match(basque.evidence, /page was in Basque/);
+  assert.doesNotMatch(basque.suggestedAction, /Jarraitu/);
+  // An invented quote still proves nothing, whatever the language
+  assert.equal(verify([failure({ snapshot: BASQUE_PAGE })], 'button "Invented"').category, 'UNKNOWN');
+  // Real locator changes stay: English page, one English page in the group, or a test that sets the language itself
+  assert.equal(verify([failure({ snapshot: ENGLISH_PAGE })], 'button "Next"').category, 'LOCATOR_CHANGE');
+  assert.equal(verify([failure({ snapshot: BASQUE_PAGE }), failure({ id: 'F2', snapshot: ENGLISH_PAGE })], 'button "Next"').category, 'LOCATOR_CHANGE');
+  assert.equal(verify([failure({ name: 'change the Language to Euskera', snapshot: BASQUE_PAGE })], 'button "Jarraitu"').category, 'LOCATOR_CHANGE');
 });
 
 test('a group is counted once, and unknown groups or categories are ignored', () => {

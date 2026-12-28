@@ -23,6 +23,7 @@ const path = require('path');
 const { TRIAGE_CATEGORIES } = require('./triage-summary');
 const {
   parseErrorContext, fitText, fitError, cleanError, cleanDiagnostics, locatorFacts, keywordsFrom, createRedactor,
+  pageLanguage, TESTED_LANGUAGES,
 } = require('./triage-context');
 
 const MERGED_JSON = process.env.PLAYWRIGHT_MERGED_JSON || 'playwright-merged.json';
@@ -239,6 +240,7 @@ function buildPayload(groups) {
       error: redact(fitError(f.error, MAX_ERROR_CHARS)),
       failingCode: redact(f.source),
       locatorCheck: locatorFacts(f.error, f.snapshot).map(l => ({ ...l, lookedFor: redact(l.lookedFor), matches: l.matches.map(redact) })),
+      pageLanguage: pageLanguage(f.snapshot),
       consoleAndNetwork: redact(fitError(f.diagnostics, MAX_DIAGNOSTICS_CHARS)),
       pageSnapshot: redact(fitText(f.snapshot, limits.get(f), keywordsFrom(f.error))),
     })),
@@ -254,6 +256,7 @@ What you get for each sample:
 - error: the Playwright error with call log and stack
 - failingCode: test code around the failing line (marked with ">")
 - locatorCheck: computed by a script, not a guess: whether the text the locator looked for is on the page, and where
+- pageLanguage: computed by a script from the main menu; null if the page has no menu
 - consoleAndNetwork: browser errors, HTTP 4xx/5xx and GraphQL errors during the test
 - pageSnapshot: the ARIA snapshot of the whole page at the moment of failure, top to bottom. "[… N lines omitted …]" marks a gap; an element is missing from the page only if there is no gap where it could be.
 Personal data is replaced: the same [PERSON_n] is the same text, a different number is a different text.
@@ -266,9 +269,14 @@ Take the FIRST category whose condition is proven by the data:
 2. TEST_DATA: the page works, but the record, slot or value the test needs is missing, duplicated or was changed by another test.
 3. TEST_CODE_BUG: the page works and the test does the wrong thing, e.g. an active filter hides the record it created, it asserts the wrong value, clicks a covered or off-screen element, or its selector matches several elements.
 4. LOCATOR_CHANGE: the element the test wants IS in the snapshot, under a different label or role. Quote that element. If you cannot find it, this is not LOCATOR_CHANGE.
+   A label that differs only because the page is in another language is not LOCATOR_CHANGE either, see the language rule.
 5. FLAKY_TIMING: the snapshot shows a loading state, or shows the expected element that the locator did not find in time.
 6. PRODUCT_BUG: the app itself shows wrong behavior, e.g. wrong data after a successful save, a missing validation, an app error. Quote it. A missing element, a timeout or a failed assertion alone does not prove a product bug.
 7. UNKNOWN: none of the above is proven. Put your best guess in suspectedCategory.
+
+Language rule: the tests support ${TESTED_LANGUAGES.join(' and ')}. All tests share one account, and some tests change its language while others run.
+If pageLanguage is any other language and the test itself does not change the language, the locator is fine: the category is TEST_DATA.
+Quote a translated label, never suggest adding translations to locators, and merge all such groups into one root cause, whatever the language.
 
 Rules:
 - quotes: 1-3 exact, character-for-character copies of single lines (or parts of lines) from the samples of this root cause that prove the category. They are checked by a script; a category without a matching quote is rejected.
@@ -324,6 +332,13 @@ const RESPONSE_SCHEMA = {
 // The model reads the data as JSON, so it may copy quotes with their escaping backslashes
 const flat = s => String(s || '').replace(/\\/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** Languages the tests do not support, when every sample of a root cause failed on such a page; otherwise empty. */
+function unexpectedLanguages(groups) {
+  if (groups.some(g => g.tests.some(t => /\blanguage\b/i.test(t.name)))) return []; // the test may have set it itself
+  const languages = groups.flatMap(g => g.samples.map(s => s.pageLanguage));
+  return languages.every(l => l && !TESTED_LANGUAGES.includes(l)) ? [...new Set(languages)] : [];
+}
+
 /** Applies the rules the model was given, in code: the category stands only if its quotes are in the data. */
 function verifyTriage(raw, payload) {
   const byId = new Map(payload.map(g => [g.groupId, g]));
@@ -341,8 +356,11 @@ function verifyTriage(raw, payload) {
     const onPage = quotes.filter(q => pages.some(t => t.includes(flat(q))));
     const verified = quotes.filter(q => onPage.includes(q) || rest.some(t => t.includes(flat(q))));
 
-    const claimed = CATEGORIES[rc.category] ? rc.category : 'UNKNOWN';
-    const proven = claimed === 'LOCATOR_CHANGE' ? onPage.length > 0 : verified.length > 0;
+    // On a page in the wrong language every label differs, so that proves nothing about the locator
+    const answered = CATEGORIES[rc.category] ? rc.category : 'UNKNOWN';
+    const languages = answered === 'LOCATOR_CHANGE' ? unexpectedLanguages(groupIds.map(id => byId.get(id))) : [];
+    const claimed = languages.length ? 'TEST_DATA' : answered;
+    const proven = answered === 'LOCATOR_CHANGE' ? onPage.length > 0 : verified.length > 0;
     const category = proven ? claimed : 'UNKNOWN';
     const suspected = claimed !== 'UNKNOWN' ? claimed : rc.suspectedCategory;
     const confidence = Math.min(1, Math.max(0, Number(rc.confidence) || 0));
@@ -355,8 +373,10 @@ function verifyTriage(raw, payload) {
       confidence: proven ? confidence : Math.min(confidence, 0.4),
       groupIds,
       quotes: verified,
-      evidence: hint + (rc.evidence || ''),
-      suggestedAction: rc.suggestedAction || '',
+      evidence: hint + (languages.length ? `The page was in ${languages.join(' and ')}, which the tests do not support. ` : '') + (rc.evidence || ''),
+      suggestedAction: languages.length
+        ? 'Keep the locator. Run the tests that change the account language apart from the others, or on their own account.'
+        : rc.suggestedAction || '',
     });
   }
   return { summary: raw?.summary || '', rootCauses };
