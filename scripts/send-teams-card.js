@@ -51,11 +51,9 @@ function runInfoBlock(s) {
   };
 }
 
-/** The five count tiles and the pass rate bar. Tests that passed on a retry count as passed. */
+/** The five count tiles and the pass rate bar. Flaky tests passed on a retry, so the pass rate includes them. */
 function resultBlocks(s, status) {
-  const passed = s.count.passed + s.count.flaky;
-  const { failed, skipped } = s.count;
-  const broken = 0; // Playwright has no such status; the tile is part of the card's layout
+  const { passed, failed, flaky, skipped } = s.count;
   const tile = (label, n, style, look) => column(1, [
     colorBlock(style),
     text(label, { ...look, horizontalAlignment: 'Center', spacing: 'Small' }),
@@ -69,7 +67,7 @@ function resultBlocks(s, status) {
         tile('TOTAL', s.total, 'accent', { isSubtle: true }),
         tile('PASSED', passed, 'good', { color: 'Good' }),
         tile('FAILED', failed, 'attention', { color: 'Attention' }),
-        tile('BROKEN', broken, 'warning', { color: 'Warning' }),
+        tile('FLAKY', flaky, 'warning', { color: 'Warning' }),
         tile('SKIPPED', skipped, 'default', { isSubtle: true }),
       ],
     },
@@ -77,14 +75,15 @@ function resultBlocks(s, status) {
     {
       type: 'ColumnSet',
       spacing: 'Small',
-      columns: [[passed, 'good'], [broken, 'warning'], [skipped, 'default'], [failed, 'attention']]
+      columns: [[passed, 'good'], [flaky, 'warning'], [skipped, 'default'], [failed, 'attention']]
+        .filter(([width]) => width > 0) // Teams draws a column of width 0 as a visible block
         .map(([width, style]) => column(width, [colorBlock(style)])),
     },
     {
       type: 'ColumnSet',
       spacing: 'Small',
       columns: [
-        ...['🟢 Passed', '🟡 Broken', '⚪ Skipped', '🔴 Failed'].map(label => column('auto', [text(label, { isSubtle: true })])),
+        ...['🟢 Passed', '🟡 Flaky', '⚪ Skipped', '🔴 Failed'].map(label => column('auto', [text(label, { isSubtle: true })])),
         column('stretch', [text(`${s.passRate}% passed`, { weight: 'Bolder', color: status.color, horizontalAlignment: 'Right' })]),
       ],
     },

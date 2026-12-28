@@ -382,14 +382,27 @@ function verifyTriage(raw, payload) {
   return { summary: raw?.summary || '', rootCauses };
 }
 
-async function askGemini(groups) {
+// Gemini answers 503 when it is overloaded, sometimes for several minutes. The wait is limited
+// because the dashboard, email and Teams card come after the triage.
+const RETRY_WAITS_S = [15, 30, 60, 120, 240];
+const RETRY_LIMIT_MS = 15 * 60 * 1000;
+const sleep = seconds => new Promise(r => setTimeout(r, seconds * 1000));
+
+async function askGemini(groups, wait = sleep) {
   const payload = buildPayload(groups);
   const prompt = buildPrompt(payload);
   console.log(`Sending ${Math.round(prompt.length / 1000)}k characters to ${MODEL}.`);
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
   let strict = true; // schema and seed; dropped if the model does not accept them
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const started = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = () => attempt < RETRY_WAITS_S.length
+      && Date.now() - started + RETRY_WAITS_S[attempt] * 1000 < RETRY_LIMIT_MS;
+    const retry = reason => {
+      console.log(`${reason}, attempt ${attempt + 1}/${RETRY_WAITS_S.length + 1}, retrying in ${RETRY_WAITS_S[attempt]} s…`);
+      return wait(RETRY_WAITS_S[attempt]);
+    };
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
@@ -401,7 +414,12 @@ async function askGemini(groups) {
           ...(THINKING_LEVEL ? { thinkingConfig: { thinkingLevel: THINKING_LEVEL } } : {}),
         },
       }),
-    });
+    }).catch(e => ({ networkError: e }));
+    if (res.networkError) {
+      if (!canRetry()) throw res.networkError;
+      await retry(`Gemini not reached (${res.networkError.message})`);
+      continue;
+    }
     if (res.ok) {
       const data = await res.json();
       const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
@@ -414,9 +432,8 @@ async function askGemini(groups) {
       attempt--;
       continue;
     }
-    if ((res.status === 429 || res.status >= 500) && attempt < 3) {
-      console.log(`Gemini ${res.status}, attempt ${attempt}/3, retrying…`);
-      await new Promise(r => setTimeout(r, attempt * 15000));
+    if ((res.status === 429 || res.status >= 500) && canRetry()) {
+      await retry(`Gemini ${res.status}`);
       continue;
     }
     throw new Error(`Gemini API ${res.status}: ${errText.slice(0, 300)}`);

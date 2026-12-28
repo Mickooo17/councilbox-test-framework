@@ -58,10 +58,12 @@ test('a missing shard, or a failed job without a failed test, is not a pass', ()
   assert.equal(summarize({ tests: [result('a', 'passed')], env: { TEST_JOB_RESULT: 'failure' } }).status, 'INCOMPLETE');
 });
 
-test('the Teams card counts retried tests as passed and warns about missing shards', () => {
+test('the Teams card shows flaky tests apart and warns about missing shards', () => {
   const s = summarize({ tests: [result('a', 'flaky'), result('b', 'passed')], zips: 2 });
   const card = JSON.stringify(buildCard(s));
-  assert.match(card, /"PASSED".{0,200}"text":"2"/);
+  assert.match(card, /"PASSED".{0,200}"text":"1".*"FLAKY".{0,200}"text":"1"/);
+  assert.match(card, /100% passed/);
+  assert.doesNotMatch(card, /"width":0/);
   assert.match(card, /INCOMPLETE.*2 of 3 shards/);
 });
 

@@ -63,7 +63,7 @@ npm run report:dashboard  # Build single-file Trace dashboard (dashboard-report.
 
 After CI runs, `scripts/ai-triage.js` analyzes failures from `allure-results/`:
 - Groups failures by error signature and classifies root causes in English.
-- Uses **Gemini (`gemini-helium`, `MEDIUM` thinking)** when `GEMINI_API_KEY` is set, or falls back to local heuristic grouping when unset.
+- Uses **Gemini (`gemini-helium`, `MEDIUM` thinking)** when `GEMINI_API_KEY` is set, or falls back to local heuristic grouping when unset. If Gemini is overloaded or not reachable, it is asked up to 6 times within about 15 minutes before the fallback.
 - Sends the whole page snapshot, the failing code, and up to 3 tests per group. Snapshots over the size limit are shortened around the relevant lines, with every gap marked.
 - Accepts a category only if the model's quotes are really in the data (`LOCATOR_CHANGE` needs a quote from the page); otherwise the group becomes `UNKNOWN` with the suspected category in the evidence.
 - Reads the page language from the main menu. A label that differs only because the page is not in English or Spanish is `TEST_DATA` (shared account), not `LOCATOR_CHANGE`.
