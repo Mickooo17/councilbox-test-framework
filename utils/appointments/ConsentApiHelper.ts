@@ -16,15 +16,27 @@ export interface CreateConsentOptions {
 }
 
 export class ConsentApiHelper {
-  /** Adds the consents to an appointment in the given order and opens each one for voting. */
+  /** Adds the consents to the first procedure of an appointment in the given order and opens each one for voting. */
   static async addOpenConsents(
     requestContext: APIRequestContext,
     councilId: number,
     consents: CreateConsentOptions[]
   ): Promise<void> {
+    // Without its procedure a consent reaches the participant, but not the professional's live room
+    const { council } = await this.send(
+      requestContext,
+      'query CouncilProcedures($councilId: Int!) { council(id: $councilId) { procedures { id } } }',
+      { councilId }
+    );
+    const procedureId = council?.procedures?.[0]?.id;
+    if (!procedureId) {
+      throw new Error(`Appointment #${councilId} has no procedure to add consents to`);
+    }
+
     for (const [index, consent] of consents.entries()) {
       const agenda = {
         councilId,
+        procedureId,
         agendaSubject: consent.title,
         description: `<p>${consent.title}</p>`,
         subjectType: CONSENT_TYPE[consent.type],

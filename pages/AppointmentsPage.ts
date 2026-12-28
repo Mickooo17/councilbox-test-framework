@@ -1290,6 +1290,27 @@ export class AppointmentsPage extends BasePage {
   }
 
   /**
+   * Opens the Processes page and returns the row of the given process.
+   */
+  async findProcess(processId: number | string, companyId: number = envConfig.defaults.companyId): Promise<Locator> {
+    await this.navigateToProcessesPage(companyId);
+    await this.searchAppointment(processId);
+    return this.getAppointmentRow(processId);
+  }
+
+  /**
+   * Opens the In-person appointments tab of the Appointments page and returns the row of the given appointment.
+   */
+  async findInPersonAppointment(appointmentId: number | string): Promise<Locator> {
+    const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
+    await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
+    await inPersonTab.click();
+    await expect(inPersonTab).toHaveAttribute('aria-selected', 'true', { timeout: 10000 });
+    await this.searchAppointment(appointmentId);
+    return this.getAppointmentRow(appointmentId);
+  }
+
+  /**
    * Verifies "Block access" option availability in process actions menu (OVAC-5549).
    */
   async verifyBlockAccessOptionInProcessActionsMenu() {
@@ -2955,8 +2976,12 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies searching video-call appointments and in-person appointments by ID/reference/participant (OVAC-4946).
    */
-  async verifySearchVideoAndInPersonAppointments(videoAppointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
-    await test.step(`Search video appointment #${videoAppointmentId} and verify in-person appointment search`, async () => {
+  async verifySearchVideoAndInPersonAppointments(
+    videoAppointmentId: number | string,
+    inPersonAppointmentId: number | string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
+    await test.step(`Search video appointment #${videoAppointmentId} and in-person appointment #${inPersonAppointmentId}`, async () => {
       await this.navigateToAppointmentsPage(companyId);
 
       // 1. Video-appointments tab search
@@ -2967,48 +2992,12 @@ export class AppointmentsPage extends BasePage {
       await this.searchAppointment(`NO_MATCH_${Date.now()}`);
       await expect(this.page.locator('table tbody tr').filter({ hasText: String(videoAppointmentId) })).toHaveCount(0, { timeout: 5000 });
 
-      // 2. Switch to In-person appointments tab and verify search
-      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
-      await inPersonTab.click();
-      await this.page.waitForTimeout(1000);
-
-      await this.searchInput.fill('');
-      await this.searchInput.press('Enter');
-      await this.page.waitForTimeout(1000);
-
-      // Expand period/status if default filter has no in-person rows
-      if ((await this.tableRows.count()) === 0) {
-        await this.periodFilterButton.locator('..').click({ force: true });
-        await this.page.waitForTimeout(400);
-        const allPeriodOpt = this.page.locator('[role="option"], li').filter({ hasText: /All|Todos|Year|Año/i }).last();
-        if (await allPeriodOpt.isVisible({ timeout: 3000 }).catch(() => false)) {
-          await allPeriodOpt.click();
-        }
-        await this.page.keyboard.press('Escape');
-        await this.page.waitForTimeout(1000);
-      }
-
-      if ((await this.tableRows.count()) === 0) {
-        await this.filterByStatus('Completed');
-      }
-
-      const rowCount = await this.tableRows.count();
-      expect(rowCount, 'Expected at least one In-person appointment row to verify search').toBeGreaterThan(0);
-
-      const firstRowCells = (await this.tableRows.first().locator('td').allInnerTexts()).map(t => t.trim()).filter(Boolean);
-      const searchToken =
-        firstRowCells.find(c => /^\d{4,}$/.test(c)) ??
-        firstRowCells.find(c => c.length >= 3 && !/^\d{2}\/\d{2}\/\d{4}/.test(c)) ??
-        firstRowCells[1] ??
-        firstRowCells[0] ??
-        '';
-      expect(searchToken.length).toBeGreaterThan(0);
-
-      await this.searchAppointment(searchToken);
-      await expect(this.tableRows.filter({ hasText: searchToken }).first()).toBeVisible({ timeout: 10000 });
+      // 2. In-person appointments tab search
+      const inPersonRow = await this.findInPersonAppointment(inPersonAppointmentId);
+      await expect(inPersonRow).toBeVisible();
 
       await this.searchAppointment(`NO_MATCH_${Date.now()}`);
-      await expect(this.tableRows.filter({ hasText: searchToken })).toHaveCount(0, { timeout: 5000 });
+      await expect(this.tableRows.filter({ hasText: String(inPersonAppointmentId) })).toHaveCount(0, { timeout: 5000 });
     });
   }
 
@@ -3510,13 +3499,17 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies 3-dots actions menu works on both Video-appointments and In-person appointments tabs (OVAC-4848).
    */
-  async verifyThreeDotMenuForVideoAndInPerson(companyId: number = envConfig.defaults.companyId) {
+  async verifyThreeDotMenuForVideoAndInPerson(
+    videoAppointmentId: number | string,
+    inPersonAppointmentId: number | string,
+    companyId: number = envConfig.defaults.companyId
+  ) {
     await test.step('Verify 3-dots actions menu on Video-appointments and In-person appointments tabs', async () => {
       await this.navigateToAppointmentsPage(companyId);
 
       // 1. Video-appointments tab 3-dots menu
-      const videoRow = this.tableRows.first();
-      await videoRow.waitFor({ state: 'visible', timeout: 15000 });
+      await this.searchAppointment(videoAppointmentId);
+      const videoRow = await this.getAppointmentRow(videoAppointmentId);
       const videoMenuBtn = videoRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
       await videoMenuBtn.click();
       const videoPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
@@ -3526,11 +3519,7 @@ export class AppointmentsPage extends BasePage {
       await expect(videoPopover).toBeHidden({ timeout: 5000 }).catch(() => {});
 
       // 2. Switch to In-person appointments tab and verify 3-dots menu
-      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
-      await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
-      await inPersonTab.click();
-      const ipRow = this.tableRows.first();
-      await ipRow.waitFor({ state: 'visible', timeout: 15000 });
+      const ipRow = await this.findInPersonAppointment(inPersonAppointmentId);
       const ipMenuBtn = ipRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
       await ipMenuBtn.click();
       const ipPopover = this.page.locator('.MuiPopover-root:visible, [role="menu"]:visible').last();
@@ -3543,18 +3532,12 @@ export class AppointmentsPage extends BasePage {
   /**
    * Clicks Status on an In-person appointment row and verifies Details modal shows accurate status, modified by, and date (OVAC-5543).
    */
-  async verifyInPersonStatusDetailsModal(companyId: number = envConfig.defaults.companyId) {
+  async verifyInPersonStatusDetailsModal(appointmentId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify Details modal displays accurate data when clicking Status of an In-person appointment', async () => {
       await this.navigateToAppointmentsPage(companyId);
 
-      const inPersonTab = this.page.getByRole('tab', { name: /In-person appointments|Citas presenciales/i }).first();
-      await inPersonTab.waitFor({ state: 'visible', timeout: 10000 });
-      await inPersonTab.click();
-
-      const firstRow = this.tableRows.first();
-      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
-
-      const statusBadge = firstRow.getByText(/Confirmed|Pending report|Completed|Canceled|In progress|Confirmada|Finalizada|Cancelada/i).first();
+      const row = await this.findInPersonAppointment(appointmentId);
+      const statusBadge = row.getByText(/Confirmed|Pending report|Completed|Canceled|In progress|Confirmada|Finalizada|Cancelada/i).first();
       await statusBadge.waitFor({ state: 'visible', timeout: 10000 });
       const expectedStatus = (await statusBadge.innerText()).trim();
       await statusBadge.click();
@@ -3937,17 +3920,8 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies leaving an In-progress Process room does NOT display a confirmation modal and redirects directly back (OVAC-5082).
    */
-  async verifyLeaveProcessHasNoConfirmationModal(companyId: number = envConfig.defaults.companyId) {
+  async verifyLeaveProcessHasNoConfirmationModal(processId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify leaving a Process room redirects directly without confirmation modal', async () => {
-      await this.navigateToProcessesPage(companyId);
-
-      const firstProcessRow = this.tableRows.first();
-      await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
-      const rowText = await firstProcessRow.innerText();
-      const idMatch = rowText.match(/\b(\d{5,6})\b/);
-      expect(idMatch, `Expected numeric Process ID in first row text: "${rowText}"`).toBeTruthy();
-      const processId = idMatch![1];
-
       await this.page.goto(resolveCompanyUrl(companyId, `council/${processId}/live`), { waitUntil: 'domcontentloaded' });
       await expect(this.page).toHaveURL(new RegExp(`/management/${processId}/live`, 'i'), { timeout: 15000 });
       await this.dismissToastOrModal();
@@ -4322,15 +4296,10 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies "Send to waiting room" is NOT present in Process Live participant actions menu (OVAC-5345).
    */
-  async verifyNoWaitingRoomOptionInProcessLive(companyId: number = envConfig.defaults.companyId) {
+  async verifyNoWaitingRoomOptionInProcessLive(processId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify "Send to waiting room" is absent in Process Live participant menu', async () => {
-      await this.navigateToProcessesPage(companyId);
-      const firstRow = this.tableRows.first();
-      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
-      const idMatch = (await firstRow.innerText()).match(/\b(\d{5,6})\b/);
-      expect(idMatch, 'Expected numeric Process ID in first row').toBeTruthy();
-
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${idMatch![1]}/live`), { waitUntil: 'domcontentloaded' });
+      // Wait for the room to finish loading: a participant panel opened before that stays off the screen for good
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${processId}/live`), { waitUntil: 'networkidle' });
       await this.dismissToastOrModal();
 
       const partTabBtn = this.page.getByRole('button', { name: /^Participant$|^Participante$/i }).first();
@@ -4338,7 +4307,7 @@ export class AppointmentsPage extends BasePage {
       await partTabBtn.click();
 
       const moreActions = this.page.locator('button[aria-label="More actions"]').first();
-      await moreActions.waitFor({ state: 'visible', timeout: 10000 });
+      await expect(moreActions).toBeInViewport({ timeout: 10000 });
       await moreActions.click();
 
       const menu = this.page.locator('[role="menu"]:visible, .MuiPopover-root:visible').last();
@@ -4470,9 +4439,9 @@ export class AppointmentsPage extends BasePage {
    * Verifies Processes page header/columns (OVAC-5189), Status click Details modal (OVAC-5546),
    * and CLEAR in Filters panel resetting Status, Period, search, and Filed filters (OVAC-6147).
    */
-  async verifyProcessesHeaderStatusDetailsAndClearFilters(companyId: number = envConfig.defaults.companyId) {
+  async verifyProcessesHeaderStatusDetailsAndClearFilters(processId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify Processes page headers, Status Details modal, and Filters CLEAR reset', async () => {
-      await this.navigateToProcessesPage(companyId);
+      const row = await this.findProcess(processId, companyId);
 
       // OVAC-5189: Verify Processes table header columns and filter controls
       const headerRow = this.page.locator('thead');
@@ -4483,10 +4452,8 @@ export class AppointmentsPage extends BasePage {
       await expect(this.statusFilterButton).toBeVisible({ timeout: 5000 });
       await expect(this.periodFilterButton).toBeVisible({ timeout: 5000 });
 
-      // OVAC-5546: Click Status badge on first Process row and verify Details modal
-      const firstRow = this.tableRows.first();
-      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
-      const statusBadge = firstRow.getByText(/In progress|Pending report|Completed|Canceled|En curso|Finalizado|Cancelado/i).first();
+      // OVAC-5546: Click the Status badge of the process and verify Details modal
+      const statusBadge = row.getByText(/In progress|Pending report|Completed|Canceled|En curso|Finalizado|Cancelado/i).first();
       const expectedStatus = (await statusBadge.innerText()).trim();
       await statusBadge.click();
 
@@ -4504,16 +4471,10 @@ export class AppointmentsPage extends BasePage {
   /**
    * Verifies Process live room has no Add consent FAB (OVAC-5314) and no Conclusions section (OVAC-5349).
    */
-  async verifyProcessLiveNoAddConsentAndNoConclusions(companyId: number = envConfig.defaults.companyId) {
+  async verifyProcessLiveNoAddConsentAndNoConclusions(processId: number | string, companyId: number = envConfig.defaults.companyId) {
     await test.step('Verify Process live room disallows adding consents and hides Conclusions', async () => {
-      await this.navigateToProcessesPage(companyId);
-      const firstRow = this.tableRows.first();
-      await firstRow.waitFor({ state: 'visible', timeout: 15000 });
-      const idMatch = (await firstRow.innerText()).match(/\b(\d{5,6})\b/);
-      expect(idMatch, 'Expected Process ID in first row').toBeTruthy();
-
-      await this.page.goto(resolveCompanyUrl(companyId, `council/${idMatch![1]}/live`), { waitUntil: 'domcontentloaded' });
-      await expect(this.page).toHaveURL(new RegExp(`/management/${idMatch![1]}/live`, 'i'), { timeout: 15000 });
+      await this.page.goto(resolveCompanyUrl(companyId, `council/${processId}/live`), { waitUntil: 'domcontentloaded' });
+      await expect(this.page).toHaveURL(new RegExp(`/management/${processId}/live`, 'i'), { timeout: 15000 });
       await this.dismissToastOrModal();
 
       await expect(this.page.locator('button[aria-label="Floating action button"]:visible, button:has(.ri-add-line):visible')).toHaveCount(0, { timeout: 5000 });

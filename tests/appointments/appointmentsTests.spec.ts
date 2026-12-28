@@ -1,8 +1,40 @@
 import envConfig from '../../global-env';
 import { test, expect } from '../fixtures';
 import { AppointmentApiHelper } from '../../utils/appointments/AppointmentApiHelper';
+import { ConsentApiHelper } from '../../utils/appointments/ConsentApiHelper';
+import { ProcedureApiHelper } from '../../utils/procedures/ProcedureApiHelper';
+import { CleanupTracker } from '../../utils/CleanupTracker';
 import { DataGenerator } from '../../utils/DataGenerator';
 import path from 'path';
+import type { APIRequestContext } from '@playwright/test';
+
+const PROCESS = 6;
+const IN_PERSON = 7;
+
+/**
+ * Creates a process or an in-person appointment together with a procedure of that type, and removes both after the test.
+ * Staging has none of these in the current week unless a test makes them.
+ */
+async function createWithOwnProcedure(
+  request: APIRequestContext,
+  cleanup: CleanupTracker,
+  councilType: number,
+  { withConsent = false } = {}
+): Promise<number> {
+  const procedure = await ProcedureApiHelper.createProcedure(request, { councilType });
+  cleanup.trackProcedure(procedure.id);
+  const created = await AppointmentApiHelper.createAppointment(request, {
+    councilType,
+    procedureId: Number(procedure.id),
+    procedureTitle: procedure.title,
+  });
+  cleanup.trackAppointment(created.id);
+  if (withConsent) {
+    // The live room only moves on to its /management/ address when the procedure has a consent
+    await ConsentApiHelper.addOpenConsents(request, created.id, [{ type: 'confirmation', title: 'Automation consent' }]);
+  }
+  return created.id;
+}
 
 test.describe('Appointments Management - Status Verification Tests', () => {
   /**
@@ -1151,8 +1183,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('Verify "Process" icon display on the processes list page @OVAC-5487 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    // 1-2. Navigate to Processes page and verify header and process icon
+    // The table is only rendered when the list has at least one process
+    await createWithOwnProcedure(request, cleanup, PROCESS);
     await appointmentsPage.verifyProcessesPageHeaderAndIcon();
   });
 
@@ -1781,9 +1816,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   test('Search for video call appointment and in-person appointment by id, participants, etc @OVAC-4946 @regression', async ({
     appointmentsPage,
     request,
+    cleanup,
   }) => {
+    const inPersonId = await createWithOwnProcedure(request, cleanup, IN_PERSON);
     await withCreatedAppointment(request, async created => {
-      await appointmentsPage.verifySearchVideoAndInPersonAppointments(created.id, envConfig.defaults.companyId);
+      await appointmentsPage.verifySearchVideoAndInPersonAppointments(created.id, inPersonId, envConfig.defaults.companyId);
     });
   });
 
@@ -1994,8 +2031,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('Verify three-dot menu functionality for appointments (video call and in-person) @OVAC-4848 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyThreeDotMenuForVideoAndInPerson(envConfig.defaults.companyId);
+    const inPersonId = await createWithOwnProcedure(request, cleanup, IN_PERSON);
+    await withCreatedAppointment(request, async created => {
+      await appointmentsPage.verifyThreeDotMenuForVideoAndInPerson(created.id, inPersonId, envConfig.defaults.companyId);
+    });
   });
 
   test('On the Appointments page, assign the appointment, then reschedule it, and cancel the appointment @OVAC-4951 @regression', async ({
@@ -2038,8 +2080,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('The "Details" window should display accurate data after clicking on the status of an in-person appointment @OVAC-5543 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyInPersonStatusDetailsModal(envConfig.defaults.companyId);
+    const inPersonId = await createWithOwnProcedure(request, cleanup, IN_PERSON);
+    await appointmentsPage.verifyInPersonStatusDetailsModal(inPersonId, envConfig.defaults.companyId);
   });
 
   test('When a user attempts to add a new participant for a new appointment, the "Country" field is mandatory @OVAC-5221 @regression', async ({
@@ -2152,8 +2197,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('Verify that the professional is not getting the confirmation modal and is redirected to Processes page when leaving Process @OVAC-5082 @OVAC-5322 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyLeaveProcessHasNoConfirmationModal(envConfig.defaults.companyId);
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS, { withConsent: true });
+    await appointmentsPage.verifyLeaveProcessHasNoConfirmationModal(processId, envConfig.defaults.companyId);
   });
 
   test('Join the meeting from the Appointments page across roles and verify advance-open warning popup @OVAC-4950 @OVAC-5535 @OVAC-5299 @regression', async ({
@@ -2282,15 +2330,12 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     homePage,
     appointmentsPage,
     page,
+    request,
+    cleanup,
   }) => {
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS, { withConsent: true });
     await homePage.simulateUserRole('appointmentAgent');
-    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
-
-    const firstProcessRow = appointmentsPage.tableRows.first();
-    await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
-    const idMatch = (await firstProcessRow.innerText()).match(/\b(\d{5,6})\b/);
-    expect(idMatch, 'Expected Process ID in first row').toBeTruthy();
-    const processId = idMatch![1];
+    await appointmentsPage.findProcess(processId, envConfig.defaults.companyId);
 
     await page.goto(
       `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${processId}/live`,
@@ -2474,8 +2519,11 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('The user cannot send participants to the waiting room during the appointment (process) @OVAC-5345 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyNoWaitingRoomOptionInProcessLive(envConfig.defaults.companyId);
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS);
+    await appointmentsPage.verifyNoWaitingRoomOptionInProcessLive(processId, envConfig.defaults.companyId);
   });
 
   test('On the "Participants" tab, the administrator can see the information about the participants after the appointment is over @OVAC-5386 @regression', async ({
@@ -2518,16 +2566,18 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   test('Verify file/record number is displayed in the preview of appointment and process reports @OVAC-5113 @regression', async ({
     appointmentsPage,
     page,
+    request,
+    cleanup,
   }) => {
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS);
+
     // 1. Verify Record number in Appointment preview
     await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
     await appointmentsPage.verifyRecordNumberInAppointmentPreview();
 
     // 2. Verify Record number in Process preview drawer
-    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
-    const firstProcessRow = appointmentsPage.tableRows.first();
-    await firstProcessRow.waitFor({ state: 'visible', timeout: 15000 });
-    await firstProcessRow.click();
+    const processRow = await appointmentsPage.findProcess(processId, envConfig.defaults.companyId);
+    await processRow.click();
 
     const previewDrawer = page.locator('[role="dialog"]:visible, .cbx-drawerPanel-block-open:visible').last();
     await expect(previewDrawer).toBeVisible({ timeout: 10000 });
@@ -2537,14 +2587,20 @@ test.describe('Appointments Management - Status Verification Tests', () => {
 
   test('Verify Processes page heading and Status Details modal @OVAC-5189 @OVAC-5546 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyProcessesHeaderStatusDetailsAndClearFilters(envConfig.defaults.companyId);
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS);
+    await appointmentsPage.verifyProcessesHeaderStatusDetailsAndClearFilters(processId, envConfig.defaults.companyId);
   });
 
   test('Verify Process live room cannot add consents and Conclusions are not available @OVAC-5314 @OVAC-5349 @regression', async ({
     appointmentsPage,
+    request,
+    cleanup,
   }) => {
-    await appointmentsPage.verifyProcessLiveNoAddConsentAndNoConclusions(envConfig.defaults.companyId);
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS, { withConsent: true });
+    await appointmentsPage.verifyProcessLiveNoAddConsentAndNoConclusions(processId, envConfig.defaults.companyId);
   });
 
   test('Verify Procedures modal displays Icon, Name, Languages, Details and Continue button @OVAC-5807 @regression', async ({
@@ -2584,13 +2640,13 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     homePage,
     appointmentsPage,
     page,
+    request,
+    cleanup,
   }) => {
+    const processId = await createWithOwnProcedure(request, cleanup, PROCESS);
     await homePage.simulateUserRole('appointmentAgent');
-    await appointmentsPage.navigateToProcessesPage(envConfig.defaults.companyId);
-
-    const firstRow = appointmentsPage.tableRows.first();
-    await firstRow.waitFor({ state: 'visible', timeout: 15000 });
-    const menuBtn = firstRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
+    const processRow = await appointmentsPage.findProcess(processId, envConfig.defaults.companyId);
+    const menuBtn = processRow.locator('#appointment-menu, button:has(.ri-more-2-line), button:has(.ri-more-2-fill)').first();
     await menuBtn.click();
 
     const docsOpt = page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
