@@ -158,37 +158,23 @@ jobs:
           path: dashboard-report/
           retention-days: 14
 
-      - name: Read Test Summary Metrics
+      - name: Build Run Summary
         if: always()
         id: summary
-        run: |
-          TOTAL=$(cat total-tests.txt 2>/dev/null || echo "0")
-          PASSED=$(cat passed-tests.txt 2>/dev/null || echo "0")
-          FAILED=$(cat failed-tests-count.txt 2>/dev/null || echo "0")
-          BROKEN=$(cat broken-tests.txt 2>/dev/null || echo "0")
-          DURATION=$(cat build-duration.txt 2>/dev/null || echo "0s")
-          echo "total=$TOTAL" >> $GITHUB_OUTPUT
-          echo "passed=$PASSED" >> $GITHUB_OUTPUT
-          echo "failed=$FAILED" >> $GITHUB_OUTPUT
-          echo "broken=$BROKEN" >> $GITHUB_OUTPUT
-          echo "duration=$DURATION" >> $GITHUB_OUTPUT
-          if [ "$FAILED" -gt "0" ] || [ "$BROKEN" -gt "0" ]; then
-            echo "status_text=FAILURE" >> $GITHUB_OUTPUT
-            echo "status_color=#e53e3e" >> $GITHUB_OUTPUT
-          else
-            echo "status_text=SUCCESS" >> $GITHUB_OUTPUT
-            echo "status_color=#2eae6f" >> $GITHUB_OUTPUT
-          fi
+        run: node scripts/run-summary.js
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          TEST_ENV: 'staging'
+          EXPECTED_SHARDS: '3'
+          TEST_JOB_RESULT: ${{ needs.test.result }}
+          TEST_FILE: ${{ github.event.inputs.test_file }}
+          TEST_TITLE: ${{ github.event.inputs.test_title }}
+          REPORT_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/builds/${{ github.run_number }}/"
+          GITHUB_RUN_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Generate HTML Email Report
         if: always()
         run: node scripts/generate-email-html.js
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
-          TEST_ENV: 'staging'
-          BUILD_DURATION: ${{ steps.summary.outputs.duration }}
-          REPORT_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/builds/${{ github.run_number }}/"
-          GITHUB_RUN_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Send Email Notification
         if: always() && (github.event.inputs.send_email == 'true' || github.event_name != 'workflow_dispatch')
@@ -200,7 +186,7 @@ jobs:
           secure: true
           username: councilboxautotest@gmail.com
           password: ${{ secrets.EMAIL_PASSWORD }}
-          subject: "Councilbox QA Report - Build #${{ github.run_number }} - ${{ steps.summary.outputs.status_text }}"
+          subject: "Councilbox QA ${{ steps.summary.outputs.subject || format('⚠️ #{0}: summary not available', github.run_number) }}"
           to: ammar.micijevic@councilbox.com, dzenan.dzakmic@councilbox.com, muhamed.adzamija@councilbox.com, almir.demirovic@councilbox.com, emiliano.ribaudo@councilbox.com
           from: Councilbox Automation <councilboxautotest@gmail.com>
           html_body: file://email-body.html
@@ -211,10 +197,6 @@ jobs:
         run: node scripts/send-teams-card.js
         env:
           TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
-          BUILD_NUMBER: ${{ github.run_number }}
-          BUILD_DURATION: ${{ steps.summary.outputs.duration }}
-          REPORT_URL: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/builds/${{ github.run_number }}/"
-          GITHUB_RUN_URL: "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
       - name: Fail job if any test shard failed
         if: always() && needs.test.result == 'failure'

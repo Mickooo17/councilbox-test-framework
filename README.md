@@ -64,8 +64,16 @@ npm run report:dashboard  # Build single-file Trace dashboard (dashboard-report.
 After CI runs, `scripts/ai-triage.js` analyzes failures from `allure-results/`:
 - Groups failures by error signature and classifies root causes in English.
 - Uses **Gemini (`gemini-helium`, `MEDIUM` thinking)** when `GEMINI_API_KEY` is set, or falls back to local heuristic grouping when unset.
-- Redacts PII and secrets (emails, phone numbers, Spanish DNI/NIE, JWT/Bearer tokens, passwords, and sensitive ARIA fields) before sending payloads to Gemini.
-- Embeds the top 3 root-cause groups directly into the email (`scripts/generate-email-html.js`) and MS Teams card (`scripts/send-teams-card.js`).
+- Sends the whole page snapshot, the failing code, and up to 3 tests per group. Snapshots over the size limit are shortened around the relevant lines, with every gap marked.
+- Accepts a category only if the model's quotes are really in the data (`LOCATOR_CHANGE` needs a quote from the page); otherwise the group becomes `UNKNOWN` with the suspected category in the evidence.
+- Reads the page language from the main menu. A label that differs only because the page is not in English or Spanish is `TEST_DATA` (shared account), not `LOCATOR_CHANGE`.
+- Redacts PII and secrets (emails, phone numbers, Spanish DNI/NIE, JWT/Bearer tokens, passwords, sensitive ARIA fields, and person names from forms and tables) before sending payloads to Gemini. Names become `[PERSON_n]`.
+- `npm run test:triage` checks this logic offline.
+
+The email (`scripts/generate-email-html.js`) and the shorter MS Teams card (`scripts/send-teams-card.js`) both use `scripts/run-summary.js`, which:
+- Compares the run with the previous dashboards on `gh-pages`: new, still failing and fixed tests.
+- Lists possible product bugs first, then causes that break several tests (email only).
+- Reports `run not completed` or `run incomplete` when results are missing, never `passed`.
 
 Override defaults with `GEMINI_MODEL` and `GEMINI_THINKING_LEVEL`.
 

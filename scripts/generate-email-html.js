@@ -1,5 +1,9 @@
+/** Writes email-body.html from the run summary (see run-summary.js). */
 const fs = require('fs');
-const { loadTriageSummary } = require('./triage-summary');
+const { TRIAGE_CATEGORIES } = require('./triage-summary');
+const { loadRunSummary, pickCauses, plural, JIRA_URL } = require('./run-summary');
+
+const HEADER_COLOR = { PASSED: '#15803d', FAILED: '#b91c1c', INCOMPLETE: '#92400e', NOT_COMPLETED: '#92400e' };
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -10,313 +14,133 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
-function buildTriageHtml(triage) {
-  if (!triage) return '';
+// Tables and inline styles only: Outlook ignores most other layout CSS
+const table = (rows, style = '') =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="${style}">${rows}</table>`;
+const section = (html, padding = '22px 32px 0 32px') => `
+          <tr><td style="padding:${padding};">${html}</td></tr>`;
+const heading = text => `<div style="font-size:14px; color:#111827; font-weight:700; margin-bottom:8px;">${text}</div>`;
+const note = text => `<div style="font-size:12px; color:#6b7280; line-height:1.45; margin-top:6px;">${text}</div>`;
+const gap = '<td width="8" style="width:8px; font-size:0;">&nbsp;</td>';
 
-  const modeBadge = triage.usedAI ? 'AI (Gemini)' : 'Heuristic';
-  const summaryLine = triage.summary
-    ? `<div style="font-size:12px; color:#4b5563; line-height:1.45; margin-bottom:10px;">${escapeHtml(triage.summary)}</div>`
-    : '';
-
-  const itemsHtml = triage.topCauses.map((rc, idx) => {
-    const conf = rc.confidence !== null ? ` &bull; ${rc.confidence}% confidence` : '';
-    const countLabel = `${rc.testCount} test${rc.testCount === 1 ? '' : 's'}`;
-    const actionHtml = rc.suggestedAction
-      ? `<div style="font-size:11px; color:#374151; margin-top:4px;"><strong>Next step:</strong> ${escapeHtml(rc.suggestedAction)}</div>`
-      : '';
-    const divider = idx < triage.topCauses.length - 1 ? 'border-bottom:1px solid #e5e7eb; padding-bottom:10px; margin-bottom:10px;' : '';
-
-    return `
-      <div style="${divider}">
-        <div style="font-size:12px; color:#111827; font-weight:700; line-height:1.4;">
-          ${idx + 1}. ${escapeHtml(rc.categoryLabel)}
-          <span style="font-weight:500; color:#6b7280;"> &middot; ${countLabel}${conf}</span>
-        </div>
-        <div style="font-size:12px; color:#374151; line-height:1.4; margin-top:2px;">${escapeHtml(rc.title)}</div>
-        ${actionHtml}
-      </div>`;
-  }).join('');
-
-  const moreHtml = triage.remainingCount > 0
-    ? `<div style="font-size:11px; color:#6b7280; margin-top:10px;">+ ${triage.remainingCount} more root cause group${triage.remainingCount === 1 ? '' : 's'} — see the QA Dashboard for full details.</div>`
-    : '';
-
-  return `
-          <!-- AI Failure Triage -->
-          <tr>
-            <td style="padding:18px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
-                <tr>
-                  <td style="padding:14px 16px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:8px;">
-                      <tr>
-                        <td style="font-size:13px; color:#111827; font-weight:700;">🤖 AI Failure Triage</td>
-                        <td align="right" style="font-size:11px; color:#4f46e5; font-weight:600;">${triage.failures} failure${triage.failures === 1 ? '' : 's'} &rarr; ${triage.totalRootCauses} root cause${triage.totalRootCauses === 1 ? '' : 's'} &middot; ${escapeHtml(modeBadge)}</td>
-                      </tr>
-                    </table>
-                    ${summaryLine}
-                    ${itemsHtml}
-                    ${moreHtml}
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>`;
+function historyPill(history) {
+  if (!history) return '';
+  const [bg, color] = history.isNew ? ['#fee2e2', '#991b1b'] : ['#e5e7eb', '#374151'];
+  return `<span style="display:inline-block; background-color:${bg}; color:${color}; font-size:11px; font-weight:700; padding:2px 8px; border-radius:10px; white-space:nowrap;">${escapeHtml(history.label)}</span>`;
 }
 
-function generateEmailHtml() {
-  const buildNumber = process.env.BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || '1';
-  const branchName = process.env.GITHUB_REF_NAME || 'main';
-  const testEnv = (process.env.TEST_ENV || 'Staging').charAt(0).toUpperCase() + (process.env.TEST_ENV || 'Staging').slice(1);
-  const reportUrl = process.env.REPORT_URL || 'https://mickooo17.github.io/councilbox-test-framework/';
-  const githubRunUrl = process.env.GITHUB_RUN_URL || `https://github.com/${process.env.GITHUB_REPOSITORY || 'Mickooo17/councilbox-test-framework'}/actions/runs/${process.env.GITHUB_RUN_ID || ''}`;
+function resultsHtml(s) {
+  const cells = [
+    [s.count.passed, 'Passed', '#22c55e', '#15803d'],
+    [s.count.flaky, 'Flaky', '#f59e0b', '#b45309'],
+    [s.count.skipped, 'Skipped', '#9ca3af', '#4b5563'],
+    [s.count.failed, 'Failed', '#ef4444', '#b91c1c'],
+  ];
+  const tiles = cells.map(([n, label, , color]) => `
+    <td width="25%" align="center"><div style="font-size:26px; font-weight:800; color:${color}; line-height:1.25;">${n}</div><div style="font-size:12px; color:#6b7280;">${label}</div></td>`).join('');
+  const bar = cells.filter(([n]) => n > 0).map(([n, , color]) =>
+    `<td width="${((n / s.total) * 100).toFixed(1)}%" bgcolor="${color}" style="height:8px; font-size:0; line-height:0;">&nbsp;</td>`).join('');
+  const before = s.comparison ? ` (${s.comparison.passRate}% in #${s.comparison.build})` : '';
+  return section(table(`<tr>${tiles}</tr>`) + table(`<tr>${bar}</tr>`, 'margin-top:14px;')
+    + note(`${plural(s.total, 'test')}, ${s.passRate}% passed${before}`));
+}
 
-  let total = 0, passed = 0, failed = 0, broken = 0, skipped = 0;
-  try {
-    total = parseInt(fs.readFileSync('total-tests.txt', 'utf8').trim(), 10) || 0;
-    passed = parseInt(fs.readFileSync('passed-tests.txt', 'utf8').trim(), 10) || 0;
-    failed = parseInt(fs.readFileSync('failed-tests-count.txt', 'utf8').trim(), 10) || 0;
-    broken = parseInt(fs.readFileSync('broken-tests.txt', 'utf8').trim(), 10) || 0;
-    skipped = parseInt(fs.readFileSync('skipped-tests.txt', 'utf8').trim(), 10) || 0;
-  } catch {
-    // fallback if files missing
+function comparisonHtml(s) {
+  const c = s.comparison;
+  if (!c || c.newFailures + c.stillFailing + c.fixed === 0) return '';
+  const box = (n, label, text, bg, color) => `
+    <td width="33%" valign="top" bgcolor="${bg}" style="background-color:${bg}; border-radius:8px; padding:12px 14px;"><div style="font-size:20px; font-weight:800; color:${color};">${n}</div><div style="font-size:13px; font-weight:700; color:${color};">${label}</div><div style="font-size:12px; color:#4b5563; line-height:1.4; margin-top:2px;">${text}</div></td>`;
+  return section(heading(`Since run #${c.build}`) + table(`<tr>${[
+    box(c.newFailures, c.newFailures === 1 ? 'New failure' : 'New failures', c.newFailures ? `${c.newlyBroken} passed in #${c.build}` : 'Nothing new broke', '#fef2f2', '#991b1b'),
+    box(c.stillFailing, 'Still failing', `Also failed in #${c.build}`, '#f3f4f6', '#374151'),
+    box(c.fixed, 'Fixed', `Failed in #${c.build}, pass now`, '#f0fdf4', '#166534'),
+  ].join(gap)}</tr>`));
+}
+
+function causeRows(rows) {
+  return table(rows.map(([left, text, history], i) => {
+    const line = i < rows.length - 1 ? 'border-bottom:1px solid #e5e7eb;' : '';
+    return `<tr>
+      <td valign="top" width="84" style="padding:9px 10px 9px 0; font-size:13px; font-weight:700; color:#111827; ${line}">${left}</td>
+      <td valign="top" style="padding:9px 8px 9px 0; font-size:13px; color:#111827; line-height:1.4; ${line}">${text}</td>
+      <td valign="top" align="right" style="padding:9px 0; ${line}">${historyPill(history)}</td>
+    </tr>`;
+  }).join(''));
+}
+
+function causesHtml(s) {
+  const { bugCount, bugs, other, hidden } = pickCauses(s);
+  const issue = c => {
+    if (!c.issues.length) return plural(c.tests, 'test');
+    const more = c.tests > 1 ? `<div style="font-size:11px; font-weight:400; color:#6b7280;">${plural(c.tests, 'test')}</div>` : '';
+    return `<a href="${JIRA_URL}${c.issues[0]}" style="color:#4338ca; text-decoration:none; white-space:nowrap;">${c.issues[0]}</a>${more}`;
+  };
+  // "Unknown" tells the reader nothing, so only a known category is shown
+  const category = c => (c.category === 'UNKNOWN' ? '' : `<div style="font-size:12px; color:#6b7280;">${escapeHtml(TRIAGE_CATEGORIES[c.category].replace(/^\S+\s/, ''))}</div>`);
+  let html = '';
+  if (bugs.length) {
+    html += section(heading(`Possible product bugs (${bugCount})`) + causeRows(bugs.map(c => [issue(c), escapeHtml(c.title), c.history])));
   }
-
-  const isSuccess = failed === 0 && broken === 0;
-  const passRate = total > 0 ? Math.round((passed / total) * 100) : (isSuccess ? 100 : 0);
-
-  // Calculate progress bar widths
-  const passedPct = total > 0 ? Math.round((passed / total) * 100) : 0;
-  const brokenPct = total > 0 ? Math.round((broken / total) * 100) : 0;
-  const skippedPct = total > 0 ? Math.round((skipped / total) * 100) : 0;
-  const failedPct = total > 0 ? Math.max(0, 100 - passedPct - brokenPct - skippedPct) : 0;
-
-  const dateStr = new Date().toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC'
-  });
-
-  let durationStr = process.env.BUILD_DURATION || '';
-  if (!durationStr && fs.existsSync('build-duration.txt')) {
-    try {
-      durationStr = fs.readFileSync('build-duration.txt', 'utf8').trim();
-    } catch {}
+  if (other.length) {
+    html += section(heading('Other causes') + causeRows(other.map(c => [plural(c.tests, 'test'), escapeHtml(c.title) + category(c), c.history])));
   }
-  if (!durationStr) {
-    durationStr = 'N/A';
-  }
+  const notes = [];
+  if (hidden > 0) notes.push(`${plural(hidden, 'more cause')} on the dashboard.`);
+  if (s.usedAI && (bugs.length || other.length)) notes.push('Grouped by AI, so check before filing a bug.');
+  return notes.length ? html + section(note(notes.join(' ')), '0 32px') : html;
+}
 
-  const statusBadgeText = isSuccess ? '✔ PASSED' : '✖ FAILED';
-  const statusBadgeBg = isSuccess ? 'rgba(255,255,255,0.15)' : 'rgba(239,68,68,0.3)';
-  const headerBg = isSuccess
-    ? 'linear-gradient(135deg,#4f46e5,#4338ca); background-color:#4338ca;'
-    : 'linear-gradient(135deg,#dc2626,#991b1b); background-color:#991b1b;';
+function warningHtml(s) {
+  if (s.status !== 'NOT_COMPLETED' && s.status !== 'INCOMPLETE') return '';
+  const text = s.status === 'NOT_COMPLETED'
+    ? '<strong>This says nothing about the app.</strong> The tests did not run or their results were lost, so there is no pass rate for this build. Check the GitHub run and start it again.'
+    : '<strong>The numbers below are not complete.</strong> Check the GitHub run to see what happened to the missing tests.';
+  return section(`<div style="background-color:#fffbeb; border-radius:8px; padding:14px 16px; font-size:14px; color:#78350f; line-height:1.5;">${text}</div>`);
+}
 
-  let bannerIcon = '✅';
-  let bannerText = '';
-  let bannerBg = '#f0fdf4';
-  let bannerColor = '#14532d';
+function buttonsHtml(s) {
+  const base = 'display:block; font-size:13px; font-weight:700; text-decoration:none; border-radius:8px; text-align:center;';
+  const main = `${base} background-color:#4338ca; color:#ffffff; padding:12px 0;`;
+  const second = `${base} background-color:#ffffff; color:#374151; border:1px solid #d1d5db; padding:11px 0;`;
+  if (!s.total) return section(`<a href="${escapeHtml(s.runUrl)}" style="${main}">Open GitHub run</a>`, '26px 32px 0 32px');
+  return section(table(`<tr>
+    <td width="50%" style="padding-right:8px;"><a href="${escapeHtml(s.reportUrl)}" style="${main}">Open QA dashboard</a></td>
+    <td width="50%" style="padding-left:8px;"><a href="${escapeHtml(s.runUrl)}" style="${second}">Open GitHub run</a></td>
+  </tr>`), '26px 32px 0 32px');
+}
 
-  if (isSuccess && broken === 0 && skipped === 0) {
-    bannerText = 'All automated tests completed successfully. No failures detected.';
-  } else if (isSuccess) {
-    bannerText = `No failures detected. ${skipped} skipped test(s) may need a quick look before release.`;
-  } else {
-    bannerIcon = '❌';
-    const issues = [];
-    if (failed > 0) issues.push(`${failed} failed`);
-    if (broken > 0) issues.push(`${broken} broken`);
-    bannerText = `${issues.join(' and ')} test(s) out of ${total}. Check QA Dashboard for full failure trace and AI triage.`;
-    bannerBg = '#fef2f2';
-    bannerColor = '#991b1b';
-  }
-
-  const triageHtml = buildTriageHtml(loadTriageSummary());
-
-  const html = `<!DOCTYPE html>
+function buildEmailHtml(s) {
+  const color = HEADER_COLOR[s.status];
+  const meta = [s.branch, s.testEnv, s.duration, s.date].filter(Boolean).map(escapeHtml).join(' &nbsp;&middot;&nbsp; ');
+  const detail = s.detail ? `<div style="color:#ffffff; font-size:14px; line-height:1.45; margin-top:4px;">${escapeHtml(s.detail)}</div>` : '';
+  const results = s.status === 'NOT_COMPLETED' ? '' : resultsHtml(s) + comparisonHtml(s) + causesHtml(s);
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Councilbox QA Automation — Build #${buildNumber}</title>
+<title>${escapeHtml(s.subject)}</title>
 </head>
-<body style="margin:0; padding:0; background-color:#eef1f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-
-  <!-- Preheader (hidden preview text) -->
-  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">
-    Build #${buildNumber} — ${passed} passed, ${broken} broken, ${skipped} skipped, ${failed} failed. Pass rate ${passRate}%.
-  </div>
-
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef1f5; padding: 24px 0;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px; background-color:#ffffff; border-radius:12px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.08);">
-
-          <!-- Header banner -->
-          <tr>
-            <td style="background:${headerBg} padding:28px 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td style="width:48px; vertical-align:middle;">
-                    <div style="width:40px; height:40px; background-color:rgba(255,255,255,0.18); border-radius:10px; text-align:center; line-height:40px; font-size:20px;">🚀</div>
-                  </td>
-                  <td style="vertical-align:middle; padding-left:12px;">
-                    <div style="color:#ffffff; font-size:19px; font-weight:700; line-height:1.3;">Councilbox QA Automation</div>
-                    <div style="color:#c7d2fe; font-size:13px; margin-top:2px;">Automated Test Execution Summary</div>
-                  </td>
-                  <td style="vertical-align:middle; text-align:right;">
-                    <span style="display:inline-block; background-color:${statusBadgeBg}; color:#ffffff; font-size:12px; font-weight:700; padding:6px 12px; border-radius:20px; letter-spacing:0.3px;">${statusBadgeText}</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Meta row -->
-          <tr>
-            <td style="padding:16px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td style="font-size:13px; color:#6b7280;">🔧 <span style="color:#111827; font-weight:600;">Build #${buildNumber}</span></td>
-                  <td style="font-size:13px; color:#6b7280;">🌿 ${branchName}</td>
-                  <td style="font-size:13px; color:#6b7280;">🧪 ${testEnv}</td>
-                  <td style="font-size:13px; color:#6b7280;">⏱ ${durationStr}</td>
-                  <td style="font-size:13px; color:#6b7280; text-align:right;" nowrap>${dateStr}</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Stats grid -->
-          <tr>
-            <td style="padding:24px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <!-- Total -->
-                  <td width="20%" align="center" style="padding:0 4px;">
-                    <div style="height:4px; background-color:#c7d2fe; border-radius:2px; margin-bottom:8px;"></div>
-                    <div style="font-size:11px; color:#6b7280; font-weight:600; letter-spacing:0.4px;">TOTAL</div>
-                    <div style="font-size:26px; color:#111827; font-weight:800; line-height:1.4;">${total}</div>
-                  </td>
-                  <!-- Passed -->
-                  <td width="20%" align="center" style="padding:0 4px;">
-                    <div style="height:4px; background-color:#22c55e; border-radius:2px; margin-bottom:8px;"></div>
-                    <div style="font-size:11px; color:#16a34a; font-weight:600; letter-spacing:0.4px;">PASSED</div>
-                    <div style="font-size:26px; color:#16a34a; font-weight:800; line-height:1.4;">${passed}</div>
-                  </td>
-                  <!-- Failed -->
-                  <td width="20%" align="center" style="padding:0 4px;">
-                    <div style="height:4px; background-color:#ef4444; border-radius:2px; margin-bottom:8px;"></div>
-                    <div style="font-size:11px; color:#dc2626; font-weight:600; letter-spacing:0.4px;">FAILED</div>
-                    <div style="font-size:26px; color:#dc2626; font-weight:800; line-height:1.4;">${failed}</div>
-                  </td>
-                  <!-- Broken -->
-                  <td width="20%" align="center" style="padding:0 4px;">
-                    <div style="height:4px; background-color:#f59e0b; border-radius:2px; margin-bottom:8px;"></div>
-                    <div style="font-size:11px; color:#d97706; font-weight:600; letter-spacing:0.4px;">BROKEN</div>
-                    <div style="font-size:26px; color:#d97706; font-weight:800; line-height:1.4;">${broken}</div>
-                  </td>
-                  <!-- Skipped -->
-                  <td width="20%" align="center" style="padding:0 4px;">
-                    <div style="height:4px; background-color:#9ca3af; border-radius:2px; margin-bottom:8px;"></div>
-                    <div style="font-size:11px; color:#6b7280; font-weight:600; letter-spacing:0.4px;">SKIPPED</div>
-                    <div style="font-size:26px; color:#6b7280; font-weight:800; line-height:1.4;">${skipped}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Progress bar -->
-          <tr>
-            <td style="padding:22px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td style="font-size:12px; color:#6b7280; font-weight:600;">Test result breakdown</td>
-                  <td style="font-size:12px; color:#16a34a; font-weight:700; text-align:right;">${passRate}% passed</td>
-                </tr>
-              </table>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;">
-                <tr style="height:8px;">
-                  ${passedPct > 0 ? `<td width="${passedPct}%" bgcolor="#22c55e" style="height:8px; font-size:0; line-height:0; border-radius:4px 0 0 4px;">&nbsp;</td>` : ''}
-                  ${brokenPct > 0 ? `<td width="${brokenPct}%" bgcolor="#f59e0b" style="height:8px; font-size:0; line-height:0;">&nbsp;</td>` : ''}
-                  ${skippedPct > 0 ? `<td width="${skippedPct}%" bgcolor="#9ca3af" style="height:8px; font-size:0; line-height:0;">&nbsp;</td>` : ''}
-                  ${failedPct > 0 ? `<td width="${failedPct}%" bgcolor="#ef4444" style="height:8px; font-size:0; line-height:0; border-radius:0 4px 4px 0;">&nbsp;</td>` : ''}
-                </tr>
-              </table>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;">
-                <tr>
-                  <td style="font-size:11px; color:#6b7280; padding-right:14px;"><span style="color:#22c55e;">●</span>&nbsp;Passed</td>
-                  <td style="font-size:11px; color:#6b7280; padding-right:14px;"><span style="color:#f59e0b;">●</span>&nbsp;Broken</td>
-                  <td style="font-size:11px; color:#6b7280; padding-right:14px;"><span style="color:#9ca3af;">●</span>&nbsp;Skipped</td>
-                  <td style="font-size:11px; color:#6b7280;"><span style="color:#ef4444;">●</span>&nbsp;Failed</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Summary message -->
-          <tr>
-            <td style="padding:22px 32px 0 32px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${bannerBg}; border-radius:8px;">
-                <tr>
-                  <td style="padding:14px 16px;">
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                      <tr>
-                        <td style="font-size:18px; vertical-align:middle; padding-right:10px;">${bannerIcon}</td>
-                        <td style="font-size:13px; color:${bannerColor}; font-weight:600; vertical-align:middle; line-height:1.4;">
-                          ${bannerText}
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-${triageHtml}
-
-          <!-- CTA buttons -->
-          <tr>
-            <td style="padding:24px 32px 8px 32px;">
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
-                <tr>
-                  <td align="center" style="padding-right:8px;" width="50%">
-                    <a href="${reportUrl}" style="display:block; background-color:#4338ca; color:#ffffff; font-size:13px; font-weight:700; text-decoration:none; padding:12px 0; border-radius:8px; text-align:center;">📊 View QA Dashboard</a>
-                  </td>
-                  <td align="center" style="padding-left:8px;" width="50%">
-                    <a href="${githubRunUrl}" style="display:block; background-color:#ffffff; color:#374151; font-size:13px; font-weight:700; text-decoration:none; padding:12px 0; border-radius:8px; text-align:center; border:1px solid #e5e7eb;">🐙 GitHub Actions</a>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="padding:20px 32px 28px 32px;">
-              <div style="border-top:1px solid #eef1f5; margin-bottom:16px;"></div>
-              <div style="font-size:11px; color:#9ca3af; text-align:center; line-height:1.6;">
-                Sent automatically by Councilbox CI/CD pipeline &bull; councilbox-web / ${branchName}<br>
-                Received this by mistake? Contact your QA team lead.
-              </div>
-            </td>
-          </tr>
-
+<body style="margin:0; padding:0; background-color:#eef1f5; font-family:'Segoe UI', -apple-system, Roboto, Helvetica, Arial, sans-serif;">
+  <div style="display:none; max-height:0; overflow:hidden; opacity:0;">${escapeHtml(s.detail || s.headline)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#eef1f5; padding:24px 0;">
+    <tr><td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#ffffff; border-radius:12px; overflow:hidden;">
+          <tr><td bgcolor="${color}" style="background-color:${color}; padding:24px 32px;">
+            <div style="color:#ffffff; font-size:13px;">Councilbox QA &middot; Build #${escapeHtml(s.buildNumber)}</div>
+            <div style="color:#ffffff; font-size:22px; font-weight:700; line-height:1.35; margin-top:4px;">${escapeHtml(s.headline)}</div>
+            ${detail}
+          </td></tr>${section(`<div style="font-size:12px; color:#6b7280;">${meta}</div>`, '14px 32px 0 32px')}${warningHtml(s)}${results}${buttonsHtml(s)}${section('<div style="font-size:11px; color:#6b7280; text-align:center;">Sent automatically by Councilbox QA. Questions? Contact your QA team lead.</div>', '20px 32px 24px 32px')}
         </table>
-      </td>
-    </tr>
+    </td></tr>
   </table>
-
 </body>
 </html>`;
-
-  fs.writeFileSync('email-body.html', html);
-  console.log('[generate-email-html] Generated email-body.html successfully!');
 }
 
-generateEmailHtml();
+module.exports = { buildEmailHtml };
+
+if (require.main === module) {
+  fs.writeFileSync('email-body.html', buildEmailHtml(loadRunSummary()));
+  console.log('[generate-email-html] Generated email-body.html successfully!');
+}
