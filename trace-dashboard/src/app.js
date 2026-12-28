@@ -31,6 +31,7 @@
   const allAttachments = () => report.tests.flatMap((test, testIndex) => test.attempts.flatMap((attempt, attemptIndex) => (attempt.attachments || []).map(a => ({ ...a, test, testIndex, attemptIndex }))));
   const projects = () => [...new Set(report.tests.map(t => t.project || 'default'))];
   const isMobile = test => /^mobile/i.test(test.project || '');
+  const deviceName = project => project.replace(/^mobile\s*/i, '') || project;
   const counts = () => summary(report.tests);
   const retries = test => test.retryCount || Math.max(0, test.attempts.length - 1);
   const failureText = test => test.attempts.flatMap(a => a.errors || []).join('\n');
@@ -86,7 +87,7 @@
     return cleaned || String(title || '');
   }
   function tagPills(test) {
-    const device = isMobile(test) ? `<span class="tag-badge tag-device">📱 ${esc(test.project.replace(/^mobile\s*/i, ''))}</span>` : '';
+    const device = isMobile(test) ? `<span class="tag-badge tag-device">📱 ${esc(deviceName(test.project))}</span>` : '';
     return device + nonJiraTags(test).map(t => `<span class="tag-badge ${t === '@smoke' ? 'tag-smoke' : ''}">${esc(t)}</span>`).join('');
   }
   function extractJiraIds(test) {
@@ -237,17 +238,23 @@
     return `<section class="panel health-panel" aria-label="Run health"><div class="panel-heading"><h2>Run health</h2><span>THIS RUN</span></div><div class="health-visual"><div class="donut"><svg viewBox="0 0 124 124" role="img" aria-label="${c.passRate}% pass rate"><circle cx="62" cy="62" r="52" stroke="#48604a"/>${segments}</svg><div class="donut-center"><strong>${c.passRate}<small>%</small></strong><small>PASS RATE</small></div></div><div class="legend">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<div class="legend-row"><span class="dot ${s}"></span>${label(s)}<strong>${c[s]}</strong></div>`).join('')}</div></div><div class="health-caption">${icon(c.failed ? 'fail' : 'check')}${c.total ? `${c.passed + c.flaky} of ${c.total} tests met their expected outcome` : 'No tests recorded in this run'}</div></section>`;
   }
 
-  function renderProjects() {
+  const resultRow = (name, c, target) => `<button class="project-item module-item" ${target} title="Filter tests in ${esc(name)}"><div class="project-title"><span>${icon('tests')}${esc(name)}</span><small>${c.passed + c.flaky}/${c.total} passed${c.failed ? ` · <strong class="mod-fail">${c.failed} failed</strong>` : ''}</small></div><div class="stacked-bar" role="img" aria-label="${esc(name)}: ${c.passed} passed, ${c.failed} failed, ${c.flaky} flaky, ${c.skipped} skipped">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span class="${s}" style="width:${c[s] / (c.total || 1) * 100}%"></span>`).join('')}</div></button>`;
+  const resultLegend = () => `<div class="project-footer">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span><span class="dot ${s}"></span>${label(s)}</span>`).join('')}</div>`;
+
+  function renderPlatforms() {
+    const phones = projects().filter(p => isMobile({ project: p }));
+    if (!phones.length || phones.length === projects().length) return '';
+    const mobile = summary(report.tests.filter(isMobile));
+    return `<section class="panel platforms-panel" aria-label="PC and mobile"><div class="panel-heading"><h2>PC and mobile</h2><button class="button-link" data-platform="mobile">All phones: ${mobile.passed + mobile.flaky}/${mobile.total} passed${mobile.failed ? ` · ${mobile.failed} failed` : ''} ${icon('arrow')}</button></div><div class="project-list platform-list">${[
+      resultRow('🖥️ PC', summary(report.tests.filter(t => !isMobile(t))), 'data-platform="pc"'),
+      ...phones.map(p => resultRow(`📱 ${deviceName(p)}`, summary(report.tests.filter(t => t.project === p)), `data-platform="${esc(p)}"`)),
+    ].join('')}</div></section>`;
+  }
+
+  function renderModules() {
     const mods = modules().map(m => ({ name: m, counts: summary(report.tests.filter(t => moduleFor(t) === m)) }))
       .sort((a, b) => (b.counts.failed - a.counts.failed) || (b.counts.total - a.counts.total));
-    const row = (name, c, target) => `<button class="project-item module-item" ${target} title="Filter tests in ${esc(name)}"><div class="project-title"><span>${icon('tests')}${esc(name)}</span><small>${c.passed + c.flaky}/${c.total} passed${c.failed ? ` · <strong class="mod-fail">${c.failed} failed</strong>` : ''}</small></div><div class="stacked-bar" role="img" aria-label="${esc(name)}: ${c.passed} passed, ${c.failed} failed, ${c.flaky} flaky, ${c.skipped} skipped">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span class="${s}" style="width:${c[s] / (c.total || 1) * 100}%"></span>`).join('')}</div></button>`;
-    const phones = projects().filter(p => isMobile({ project: p }));
-    const platforms = phones.length && phones.length < projects().length
-      ? `<div class="panel-heading"><h2>PC and mobile</h2></div><div class="project-list module-list">${[
-        row('🖥️ PC', summary(report.tests.filter(t => !isMobile(t))), 'data-platform="pc"'),
-        row('📱 Mobile', summary(report.tests.filter(isMobile)), 'data-platform="mobile"'),
-      ].join('')}</div>` : '';
-    return `<section class="panel">${platforms}<div class="panel-heading"><h2>Results by module</h2><span>${mods.length} TOTAL</span></div><div class="project-list module-list">${mods.map(({ name, counts: c }) => row(name, c, `data-module="${esc(name)}"`)).join('') || '<p class="muted">No modules recorded.</p>'}</div><div class="project-footer">${['passed', 'failed', 'flaky', 'skipped'].map(s => `<span><span class="dot ${s}"></span>${label(s)}</span>`).join('')}</div></section>`;
+    return `<section class="panel modules-panel"><div class="panel-heading"><h2>Results by module</h2><span>${mods.length} TOTAL</span></div><div class="project-list module-list">${mods.map(({ name, counts: c }) => resultRow(name, c, `data-module="${esc(name)}"`)).join('') || '<p class="muted">No modules recorded.</p>'}</div>${resultLegend()}</section>`;
   }
 
   function renderSnapshot() {
@@ -262,13 +269,13 @@
     const errors = report.errors?.length ? `<section class="run-errors"><h2>${report.errors.length} run-level error${report.errors.length === 1 ? '' : 's'}</h2>${report.errors.map(e => `<pre>${esc(e)}</pre>`).join('')}</section>` : '';
     const triageSection = renderTriage(5);
     const warning = !triageSection && c.failed ? `<div class="attention"><div class="attention-text">${icon('fail')}<div><strong>${c.failed} test${c.failed === 1 ? '' : 's'} could use a closer look.</strong><p>Open a failed test to inspect the error, steps, and available evidence.</p></div></div><button class="button-link" data-nav="failures">Review failures ${icon('arrow')}</button></div>` : '';
-    return `${renderStats()}<div class="dashboard-grid">${renderHealth()}${renderProjects()}${renderSnapshot()}</div>${errors}${triageSection}${warning}<div class="section-header"><div><h2>Test results <span class="list-count">${c.total}</span></h2><p>The details behind this run.</p></div><button class="button-link" data-nav="tests">View all tests ${icon('arrow')}</button></div>${renderTable(true)}`;
+    return `${renderStats()}${renderPlatforms()}<div class="dashboard-grid">${renderHealth()}${renderModules()}${renderSnapshot()}</div>${errors}${triageSection}${warning}<div class="section-header"><div><h2>Test results <span class="list-count">${c.total}</span></h2><p>The details behind this run.</p></div><button class="button-link" data-nav="tests">View all tests ${icon('arrow')}</button></div>${renderTable(true)}`;
   }
 
-  function filteredTests() {
+  function filteredTests({ anyStatus = false } = {}) {
     let tests = report.tests.map((t, index) => ({ ...t, index }));
     if (state.view === 'failures') tests = tests.filter(t => t.status === 'failed');
-    if (state.status !== 'all') tests = tests.filter(t => t.status === state.status);
+    if (!anyStatus && state.status !== 'all') tests = tests.filter(t => t.status === state.status);
     if (state.project === 'pc' || state.project === 'mobile') tests = tests.filter(t => isMobile(t) === (state.project === 'mobile'));
     else if (state.project !== 'all') tests = tests.filter(t => (t.project || 'default') === state.project);
     if (state.module !== 'all') tests = tests.filter(t => moduleFor(t) === state.module);
@@ -284,7 +291,8 @@
   }
 
   function renderTable(compact) {
-    const c = counts(), filtered = filteredTests(), pages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+    // The status tabs say how many tests each would show, so they follow every filter except the status itself
+    const c = summary(filteredTests({ anyStatus: true })), filtered = filteredTests(), pages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
     const hasFilters = state.query || state.project !== 'all' || state.module !== 'all' || state.tag !== 'all' || state.status !== (state.view === 'failures' ? 'failed' : 'all');
     state.page = Math.min(state.page, pages);
     const start = (state.page - 1) * state.pageSize, rows = filtered.slice(start, start + state.pageSize);
