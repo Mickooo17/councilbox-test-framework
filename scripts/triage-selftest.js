@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseErrorContext, cleanError, fitText, locatorFacts, createRedactor, pageLanguage } = require('./triage-context');
-const { buildPayload, verifyTriage, heuristicCategory } = require('./ai-triage');
+const { buildPayload, verifyTriage, heuristicCategory, askGemini } = require('./ai-triage');
 
 const LICENSES_ERROR = `Error: expect(locator).toBeVisible() failed
 
@@ -145,4 +145,25 @@ test('without AI a missing element is not called a locator change', () => {
   assert.equal(heuristicCategory(LICENSES_ERROR), 'UNKNOWN');
   assert.equal(heuristicCategory('page.goto: net::ERR_CONNECTION_REFUSED'), 'ENVIRONMENT');
   assert.equal(heuristicCategory('TypeError: x is not a function'), 'TEST_CODE_BUG');
+});
+
+test('an overloaded Gemini is asked again, a rejected request is not', async t => {
+  const answer = { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"summary":"done","rootCauses":[]}' }] } }] }) };
+  const failure = status => ({ ok: false, status, text: async () => 'error' });
+  const ask = async responses => {
+    let calls = 0;
+    let waited = 0;
+    t.mock.method(global, 'fetch', async () => {
+      const next = responses[Math.min(calls++, responses.length - 1)];
+      if (next instanceof Error) throw next;
+      return next;
+    });
+    const result = await askGemini([], async s => { waited += s; }).then(r => r.summary, e => e.message);
+    return { result, calls, waited };
+  };
+  t.mock.method(console, 'log', () => {});
+  assert.deepEqual(await ask([failure(503), new Error('fetch failed'), failure(503), failure(503), answer]), { result: 'done', calls: 5, waited: 225 });
+  assert.deepEqual(await ask([failure(503)]), { result: 'Gemini API 503: error', calls: 6, waited: 465 });
+  assert.deepEqual(await ask([failure(403)]), { result: 'Gemini API 403: error', calls: 1, waited: 0 });
+  assert.deepEqual(await ask([failure(400), answer]), { result: 'done', calls: 2, waited: 0 });
 });
