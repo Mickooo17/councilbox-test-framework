@@ -46,5 +46,17 @@
     "skipped": 12,
     "passRate": 86.8,
     "errors": 0
+  },
+  {
+    "buildNumber": "162",
+    "startTime": "2026-12-27T23:23:23.711Z",
+    "duration": 2336166.0568847656,
+    "total": 465,
+    "passed": 412,
+    "failed": 38,
+    "flaky": 11,
+    "skipped": 4,
+    "passRate": 91,
+    "errors": 0
   }
 ]
