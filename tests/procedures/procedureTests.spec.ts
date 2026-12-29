@@ -1216,4 +1216,15 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         await expect(sigDrawer).toContainText(/signature-consent-sample/i, { timeout: 15000 });
         await page.keyboard.press('Escape');
     });
+
+    test('Verify the Artificial intelligence features section is hidden in procedure configuration when organization AI feature is OFF @OVAC-6210 @regression', async ({ proceduresPage, page }) => {
+        await page.goto(
+            `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/procedures/3955/configuration`,
+            { waitUntil: 'domcontentloaded' }
+        );
+        await proceduresPage.dismissToastOrModal();
+
+        await expect(page.getByText(/^EVIDENCE$|^EVIDENCIAS$/i).first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText(/Artificial intelligence|Inteligencia artificial|AI recording transcription/i)).toHaveCount(0, { timeout: 5000 });
+    });
 });

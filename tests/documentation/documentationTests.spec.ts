@@ -299,4 +299,20 @@ f.test.describe('Documentation - Folder Management Tests', () => {
             await documentationPage.deleteFolder(folderName).catch(() => {});
         }
     });
+
+    f.test('Verify Storage section displays storage usage information and loading bar - Documentation @OVAC-5375 @regression', async ({ page }) => {
+        // Storage bar sits in the OVAC Storage header showing used / total capacity (e.g. "28.8 MB / 5.37 GB")
+        const storageQuota = page.getByText(/\d+(\.\d+)?\s*(KB|MB|GB|B)\s*\/\s*\d+(\.\d+)?\s*(MB|GB|TB)/i).first();
+        await f.expect(storageQuota).toBeVisible({ timeout: 15000 });
+
+        const storageHeader = storageQuota.locator('xpath=ancestor::div[2]');
+        const hasBarElement = await storageHeader.evaluate(root => {
+            return [...root.querySelectorAll('div, span, [role="progressbar"]')].some(el => {
+                const rect = el.getBoundingClientRect();
+                const bg = window.getComputedStyle(el).backgroundColor;
+                return rect.width >= 30 && rect.height >= 2 && rect.height <= 16 && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent';
+            });
+        });
+        f.expect(hasBarElement, 'Expected a visible storage progress/loading bar next to storage usage text').toBe(true);
+    });
 });

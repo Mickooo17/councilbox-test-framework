@@ -4968,6 +4968,10 @@ export class AppointmentsPage extends BasePage {
       await expect(body).toContainText(/Participant|Participante|Attendee|Asistente/i, { timeout: 15000 });
       await expect(body).toContainText(/Document|Documentación|Report|Informe|Acta/i, { timeout: 10000 });
 
+      // OVAC-4909: Report tab does not expose recording file size or cryptographic hash
+      const reportBodyText = await body.innerText();
+      expect(reportBodyText).not.toMatch(/\b(SHA-?256|MD5|SHA-?512)\b|Recording\s+size|Tamaño\s+de\s+(la\s+)?grabaci[oó]n/i);
+
       // Switch to Internal Tracking tab
       const internalTab = this.page.locator('[role="tab"], button').filter({ hasText: /Internal tracking|Seguimiento interno/i }).first();
       await internalTab.waitFor({ state: 'visible', timeout: 15000 });

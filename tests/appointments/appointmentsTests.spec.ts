@@ -2792,7 +2792,7 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
   });
 
-  test('Verify Completed Report displays participant info, documentation, consent statuses, disallows uploads, and Internal Tracking shows timing and read-only observations @OVAC-5421 @OVAC-4917 @OVAC-5830 @OVAC-5738 @OVAC-5772 @OVAC-5497 @OVAC-5739 @regression', async ({
+  test('Verify Completed Report displays participant info, documentation, consent statuses, disallows uploads, hides recording size/hash, and Internal Tracking shows timing and read-only observations @OVAC-5421 @OVAC-4917 @OVAC-5830 @OVAC-5738 @OVAC-5772 @OVAC-5497 @OVAC-5739 @OVAC-4909 @regression', async ({
     appointmentsPage,
   }) => {
     await appointmentsPage.verifyCompletedReportAndInternalTracking(envConfig.defaults.companyId);
@@ -2918,5 +2918,66 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     } finally {
       await publicContext.close();
     }
+  });
+
+  test('The administrator can view the participant connection status in Live Admin @OVAC-5684 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await page.goto(
+          `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${created.id}/live`,
+          { waitUntil: 'domcontentloaded' }
+        );
+        await appointmentsPage.dismissToastOrModal();
+
+        await expect(page.getByText(/Ammar Micijevic/i).first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText(/\b(Absent|Connected|Online|Waiting|Ausente|Conectado|En espera)\b/i).first()).toBeVisible({ timeout: 10000 });
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify read-only observations display in room and Admin can access Conclusions/Internal notes in Live Admin @OVAC-5835 @OVAC-4913 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    const obsText = `ReadOnlyObs5835_${Date.now()}`;
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await page.goto(
+          `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${created.id}/live`,
+          { waitUntil: 'domcontentloaded' }
+        );
+
+        // OVAC-5835: Observations modal appears with read-only observations text
+        const obsDialog = page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible, .cbx-Modal-content:visible').last();
+        await expect(obsDialog).toContainText(obsText, { timeout: 15000 });
+        const editableObsInput = obsDialog.locator('textarea:not([readonly]):not([disabled]), input[type="text"]:not([readonly]):not([disabled])');
+        await expect(editableObsInput).toHaveCount(0, { timeout: 3000 });
+
+        // Close observations modal and open Details tab inside Live Admin
+        const closeBtn = obsDialog.getByRole('button', { name: /Close|Accept|Understand|Cerrar|Aceptar/i }).first()
+          .or(obsDialog.locator('button:has(.ri-close-line)').first());
+        if (await closeBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await closeBtn.click();
+        } else {
+          await page.keyboard.press('Escape');
+        }
+        await appointmentsPage.dismissToastOrModal();
+
+        // OVAC-4913: Verify Details tab in Live Admin exposes Conclusions / Internal notes
+        const detailsTab = page.locator('button, [role="tab"]').filter({ hasText: /^Details$|^Detalles$/i }).first();
+        await detailsTab.waitFor({ state: 'visible', timeout: 10000 });
+        await detailsTab.click();
+        await expect(page.locator('body')).toContainText(/Observations|Observaciones|Internal notes|Notas internas|Conclusions|Conclusiones|Record/i, { timeout: 10000 });
+      },
+      { observations: obsText }
+    );
   });
 });
