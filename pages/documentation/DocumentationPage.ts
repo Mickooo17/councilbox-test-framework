@@ -538,4 +538,92 @@ export class DocumentationPage extends BasePage {
             await expect(this.page.locator('body')).toContainText(nameWithoutExtension, { timeout: 10000 });
         });
     }
+
+    /**
+     * Marks multiple files inside the current folder and moves them to a target folder via the bottom multi-select bar (OVAC-4922).
+     */
+    async markMultipleFilesAndMoveToFolder(fileNames: string[], targetFolderName: string, parentFolderName?: string) {
+        await test.step(`Mark ${fileNames.length} files and move them into folder "${targetFolderName}"`, async () => {
+            await this.dismissToastOrModal();
+            const baseNames = fileNames.map(f => f.replace(/\.[^/.]+$/, ''));
+
+            for (const name of baseNames) {
+                await expect(this.page.locator('#CardsContainerBody').getByText(name).first()).toBeVisible({ timeout: 10000 });
+            }
+
+            // Enable multi-select mode
+            const selectBtn = this.page.getByRole('button', { name: /Select files|Seleccionar archivos/i }).first();
+            await selectBtn.waitFor({ state: 'visible', timeout: 10000 });
+            await selectBtn.click();
+            await this.page.locator('#CardsContainerBody input[type="checkbox"]').first()
+                .waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+
+            let selectedCount = 0;
+            for (const name of baseNames) {
+                const card = this.page.locator('#CardsContainerBody > div').filter({ hasText: name }).first();
+                await card.waitFor({ state: 'visible', timeout: 10000 });
+                const checkbox = card.locator('input[type="checkbox"]').first();
+                if (await checkbox.isVisible({ timeout: 2000 }).catch(() => false)) {
+                    await checkbox.check({ force: true });
+                } else {
+                    await card.getByText(name).first().click({ force: true });
+                }
+                selectedCount += 1;
+                await expect(this.page.getByText(new RegExp(`${selectedCount}\\s+selected`, 'i')).first()).toBeVisible({ timeout: 5000 });
+            }
+
+            // Click MOVE in the bottom multi-select bar
+            const bulkMoveBtn = this.page.getByText(/^Move$|^Mover$/i).last();
+            await bulkMoveBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await expect(bulkMoveBtn).toBeInViewport({ ratio: 1, timeout: 10000 });
+            await bulkMoveBtn.click({ force: true });
+
+            const dialog = this.page.getByRole('dialog', { name: /Move file|Mover archivo|Move|Mover/i }).last();
+            await expect(dialog).toBeVisible({ timeout: 10000 });
+
+            // If opened from inside a subfolder, click the parent breadcrumb inside the Move dialog
+            const targetParagraph = dialog.locator('p, span').filter({ hasText: new RegExp(`^${targetFolderName}$`) }).first();
+            if (!(await targetParagraph.isVisible({ timeout: 2500 }).catch(() => false))) {
+                const crumbPattern = parentFolderName
+                    ? new RegExp(`/?${parentFolderName}`, 'i')
+                    : /\/?OVAC Storage/i;
+                const parentCrumb = dialog.getByText(crumbPattern).first();
+                await parentCrumb.waitFor({ state: 'visible', timeout: 5000 });
+                await parentCrumb.evaluate(el => (el as HTMLElement).click());
+            }
+            await targetParagraph.waitFor({ state: 'visible', timeout: 10000 });
+            const targetCheckbox = targetParagraph.locator('xpath=ancestor::div[./input[@type="checkbox"] or .//input[@type="checkbox"]][1]').locator('input[type="checkbox"]').first();
+            await targetCheckbox.evaluate(el => {
+                el.scrollIntoView({ block: 'center', inline: 'center' });
+                (el as HTMLElement).click();
+            });
+
+            const confirmBtn = dialog.getByRole('button', { name: /Move|Accept|Save|Confirm|Mover|Aceptar|Guardar/i }).last();
+            await confirmBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await this.runAndWaitForGraphQL(() => confirmBtn.evaluate(el => (el as HTMLElement).click())).catch(async () => {
+                await this.page.waitForTimeout(1000);
+            });
+            await expect(dialog).toBeHidden({ timeout: 15000 });
+
+            // Verify files disappeared from source folder
+            for (const name of baseNames) {
+                await expect(this.page.locator('#CardsContainerBody').getByText(name)).toHaveCount(0, { timeout: 10000 });
+            }
+
+            // Navigate to target folder and verify both files are now inside it
+            if (parentFolderName) {
+                const parentBreadcrumb = this.page.getByText(new RegExp(`${parentFolderName}`, 'i')).first();
+                await parentBreadcrumb.click();
+                await expect(this.page.locator('#CardsContainerBody').getByText(targetFolderName).first()).toBeVisible({ timeout: 10000 });
+                await this.openFolder(targetFolderName);
+            } else {
+                await this.navigateToDocumentation();
+                await this.searchDocument(targetFolderName);
+                await this.openFolder(targetFolderName);
+            }
+            for (const name of baseNames) {
+                await expect(this.page.locator('#CardsContainerBody')).toContainText(name, { timeout: 10000 });
+            }
+        });
+    }
 }

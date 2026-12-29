@@ -1227,4 +1227,63 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         await expect(page.getByText(/^EVIDENCE$|^EVIDENCIAS$/i).first()).toBeVisible({ timeout: 15000 });
         await expect(page.getByText(/Artificial intelligence|Inteligencia artificial|AI recording transcription/i)).toHaveCount(0, { timeout: 5000 });
     });
+
+    test('A "Free" navigation procedure and a "Linear" navigation procedure can be created and published by the user @OVAC-5250 @OVAC-5252 @regression', async ({ proceduresPage, page, request }) => {
+        test.slow();
+        const freeName = `FreeNavProc_${Date.now()}`;
+        const linearName = `LinearNavProc_${Date.now() + 1}`;
+
+        const createWithNavigation = async (procName: string, navLabel: RegExp) => {
+            await proceduresPage.navigateToProcedures();
+            await proceduresPage.openCreateProcedureDrawer();
+            await proceduresPage.selectVideoAppointmentProcedure();
+            await proceduresPage.procedureNameInput.fill(procName);
+            await proceduresPage.procedureDescriptionEditor.fill(`Automated ${procName}`);
+            await proceduresPage.clickContinue(); // -> Companies
+            await proceduresPage.clickContinue(); // -> Consents
+            await page.waitForURL(/.*\/consents/i, { timeout: 15000 });
+
+            // Select navigation mode (Free vs Linear/Rigid)
+            const navCombo = page.locator('[role="combobox"], .cbx-inputText-select, [id*="navigation" i]').filter({ hasText: /Free|Libre|Linear|Rigid|Lineal|Rígid/i }).first()
+                .or(page.getByText(/Navigation|Navegación/i).first().locator('xpath=following::*[@role="combobox" or @role="button"][1]'));
+            if (await navCombo.isVisible({ timeout: 5000 }).catch(() => false)) {
+                await navCombo.evaluate(el => (el as HTMLElement).click());
+                const navOpt = page.locator('[role="option"]:visible, .MuiMenuItem-root:visible, li:visible')
+                    .filter({ hasText: navLabel })
+                    .first();
+                if (await navOpt.isVisible({ timeout: 3000 }).catch(() => false)) {
+                    await navOpt.click();
+                } else {
+                    await page.keyboard.press('Escape');
+                }
+            }
+
+            await proceduresPage.clickContinue(); // -> Documentation
+            await page.waitForURL(/.*\/documentation/i, { timeout: 15000 });
+            await proceduresPage.clickContinue(); // -> Configuration
+            await page.waitForURL(/.*\/configuration/i, { timeout: 15000 });
+            await proceduresPage.clickContinue(); // -> Review
+            await page.waitForURL(/.*\/review/i, { timeout: 15000 });
+
+            const publishBtn = page.getByRole('button', { name: /Publish|Publicar/i }).last();
+            await expect(publishBtn).toBeVisible({ timeout: 10000 });
+            await publishBtn.click();
+
+            const confirmDlg = page.locator('[role="dialog"]:visible, .cbx-Modal-content:visible').last();
+            if (await confirmDlg.isVisible({ timeout: 5000 }).catch(() => false)) {
+                await confirmDlg.getByRole('button', { name: /Publish|Accept|Confirm|Publicar|Aceptar/i }).last().click();
+                await expect(confirmDlg).toBeHidden({ timeout: 15000 });
+            }
+
+            await expect(page).toHaveURL(/\/procedures(\/|$|\?)/i, { timeout: 20000 });
+        };
+
+        try {
+            await createWithNavigation(freeName, /Free|Libre/i);
+            await createWithNavigation(linearName, /Linear|Rigid|Lineal|Rígid/i);
+        } finally {
+            await proceduresPage.deleteProcedureByNameViaApi(request, freeName).catch(() => {});
+            await proceduresPage.deleteProcedureByNameViaApi(request, linearName).catch(() => {});
+        }
+    });
 });

@@ -2980,4 +2980,131 @@ test.describe('Appointments Management - Status Verification Tests', () => {
       { observations: obsText }
     );
   });
+
+  test('The user is able to delete (cancel) multiple appointments on the Appointments page @OVAC-4829 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+    cleanup,
+  }) => {
+    const appt1 = await AppointmentApiHelper.createAppointment(request, { observations: 'OVAC-4829 bulk cancel 1' });
+    const appt2 = await AppointmentApiHelper.createAppointment(request, { observations: 'OVAC-4829 bulk cancel 2' });
+    cleanup.trackAppointment(appt1.id);
+    cleanup.trackAppointment(appt2.id);
+
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await appointmentsPage.dismissToastOrModal();
+
+    const row1 = page.locator('tr').filter({ hasText: String(appt1.id) }).first();
+    const row2 = page.locator('tr').filter({ hasText: String(appt2.id) }).first();
+    await expect(row1).toBeVisible({ timeout: 15000 });
+    await expect(row2).toBeVisible({ timeout: 15000 });
+
+    const cb1 = row1.getByRole('checkbox').first();
+    const cb2 = row2.getByRole('checkbox').first();
+    await expect(async () => {
+      if (!(await cb1.isChecked())) await cb1.click();
+      await expect(cb1).toBeChecked({ timeout: 2000 });
+    }).toPass({ timeout: 10000 });
+    await expect(page.getByText(/1\s+selected/i).first()).toBeVisible({ timeout: 5000 });
+
+    await expect(async () => {
+      if (!(await cb2.isChecked())) await cb2.click();
+      await expect(cb2).toBeChecked({ timeout: 2000 });
+    }).toPass({ timeout: 10000 });
+    await expect(page.getByText(/2\s+selected/i).first()).toBeVisible({ timeout: 10000 });
+    const bulkCancelBtn = page.getByText(/^CANCEL$|^CANCELAR$/i).last();
+    await expect(bulkCancelBtn).toBeVisible({ timeout: 10000 });
+    await bulkCancelBtn.click({ force: true });
+
+    const dialog = page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible, .cbx-Modal-container:visible').last();
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+
+    // Reason dropdown already defaults to "Unavailability"; fill optional comments and confirm bulk cancellation
+    const textInput = dialog.locator('textarea:visible, input[type="text"]:visible').last();
+    if (await textInput.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await textInput.fill('Bulk canceled via automated test OVAC-4829');
+    }
+
+    const confirmBtn = dialog.getByRole('button', { name: /Accept|Confirm|Cancel appointments|Delete|Aceptar|Confirmar/i }).last();
+    await expect(confirmBtn).toBeEnabled({ timeout: 5000 });
+    await confirmBtn.click();
+    await expect(dialog).toBeHidden({ timeout: 15000 });
+
+    // Verify both appointments are no longer in the default active Confirmed list
+    await expect(page.locator('tr').filter({ hasText: String(appt1.id) })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('tr').filter({ hasText: String(appt2.id) })).toHaveCount(0, { timeout: 15000 });
+  });
+
+  test('The user is able to reschedule multiple appointments on Appointments page @OVAC-4830 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+    cleanup,
+  }) => {
+    const appt1 = await AppointmentApiHelper.createAppointment(request, { observations: 'OVAC-4830 bulk reschedule 1' });
+    const appt2 = await AppointmentApiHelper.createAppointment(request, { observations: 'OVAC-4830 bulk reschedule 2' });
+    cleanup.trackAppointment(appt1.id);
+    cleanup.trackAppointment(appt2.id);
+
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+    await appointmentsPage.dismissToastOrModal();
+
+    const row1 = page.locator('tr').filter({ hasText: String(appt1.id) }).first();
+    const row2 = page.locator('tr').filter({ hasText: String(appt2.id) }).first();
+    await expect(row1).toBeVisible({ timeout: 15000 });
+    await expect(row2).toBeVisible({ timeout: 15000 });
+
+    const cb1 = row1.getByRole('checkbox').first();
+    const cb2 = row2.getByRole('checkbox').first();
+    await expect(async () => {
+      if (!(await cb1.isChecked())) await cb1.click();
+      await expect(cb1).toBeChecked({ timeout: 2000 });
+    }).toPass({ timeout: 10000 });
+    await expect(page.getByText(/1\s+selected/i).first()).toBeVisible({ timeout: 5000 });
+
+    await expect(async () => {
+      if (!(await cb2.isChecked())) await cb2.click();
+      await expect(cb2).toBeChecked({ timeout: 2000 });
+    }).toPass({ timeout: 10000 });
+    await expect(page.getByText(/2\s+selected/i).first()).toBeVisible({ timeout: 10000 });
+    const bulkRescheduleBtn = page.getByText(/^RESCHEDULE$|^REAGENDAR$/i).last();
+    await expect(bulkRescheduleBtn).toBeVisible({ timeout: 10000 });
+    await bulkRescheduleBtn.click({ force: true });
+
+    const dialog = page.locator('[role="dialog"]:visible, .MuiDialog-paper:visible, .cbx-Modal-container:visible').last();
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+    await expect(dialog).toContainText(/2\s*\/\s*2\s*selected/i, { timeout: 5000 });
+
+    // Select a real assigned professional (first option can be placeholder "Select...")
+    const agentCombo = dialog.getByRole('combobox', { name: /Assigned agent|Agente asignado/i }).first();
+    if (await agentCombo.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await agentCombo.click();
+      await agentCombo.fill('Ammar');
+      const matchingOpt = page.locator('[role="option"]:visible, [role="listbox"] li:visible')
+        .filter({ hasText: /Ammar/i }).first()
+        .or(page.locator('[role="option"]:visible, [role="listbox"] li:visible').filter({ hasNotText: /^Select/i }).first());
+      await expect(matchingOpt).toBeVisible({ timeout: 5000 });
+      await matchingOpt.click();
+    }
+
+    // Step 1: Click "Reschedule meetings" to execute bulk reschedule and open the results/preview drawer
+    const rescheduleMeetingsBtn = dialog.getByRole('button', { name: /Reschedule meetings|Reagendar citas/i }).last();
+    await expect(rescheduleMeetingsBtn).toBeEnabled({ timeout: 5000 });
+    await rescheduleMeetingsBtn.click();
+
+    // Step 2: Results drawer (.cbx-drawerPanel-block-open) lists the 2 rescheduled slots (before -> after)
+    const resultsDrawer = page.locator('.cbx-drawerPanel-block-open').last();
+    await expect(resultsDrawer).toBeVisible({ timeout: 15000 });
+    await expect(resultsDrawer).toContainText(/Ammar/i, { timeout: 10000 });
+    await expect(resultsDrawer.getByText(/Not designated|No asignado/i)).toHaveCount(2, { timeout: 10000 });
+
+    const confirmDrawerBtn = resultsDrawer.getByRole('button', { name: /^Confirm$|^Accept$|^Save$|^Apply$|^Reschedule$|^Finish$|^Confirmar$|^Aceptar$/i }).last();
+    if (await confirmDrawerBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await confirmDrawerBtn.click();
+    } else {
+      await resultsDrawer.getByRole('button', { name: /Close panel|Cerrar/i }).first().click();
+    }
+    await expect(resultsDrawer).toBeHidden({ timeout: 15000 });
+  });
 });

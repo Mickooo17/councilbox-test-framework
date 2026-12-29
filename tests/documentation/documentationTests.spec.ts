@@ -315,4 +315,41 @@ f.test.describe('Documentation - Folder Management Tests', () => {
         });
         f.expect(hasBarElement, 'Expected a visible storage progress/loading bar next to storage usage text').toBe(true);
     });
+
+    f.test('The user is able to mark multiple files and move them from folder to folder on Documentation page @OVAC-4922 @regression', async ({ documentationPage }) => {
+        const ts = Date.now();
+        const parentFolder = `BulkMoveParent_${ts}`;
+        const sourceFolder = `BulkMoveSrc_${ts}`;
+        const targetFolder = `BulkMoveDst_${ts}`;
+        const fileA = `bulk_move_a_${ts}.txt`;
+        const fileB = `bulk_move_b_${ts}.txt`;
+
+        await documentationPage.createFolder(parentFolder);
+        await documentationPage.verifyFolderInContainer(parentFolder);
+
+        try {
+            await documentationPage.openFolder(parentFolder);
+            await documentationPage.createFolder(sourceFolder);
+            await documentationPage.verifyFolderInContainer(sourceFolder);
+            await documentationPage.createFolder(targetFolder);
+            await documentationPage.verifyFolderInContainer(targetFolder);
+
+            await documentationPage.openFolder(sourceFolder);
+            await documentationPage.uploadDocument(fileA, `Bulk move file A ${ts}`);
+            await documentationPage.verifyUploadSuccessAlert();
+            await documentationPage.uploadDocument(fileB, `Bulk move file B ${ts}`);
+            await documentationPage.verifyUploadSuccessAlert();
+
+            await documentationPage.markMultipleFilesAndMoveToFolder([fileA, fileB], targetFolder, parentFolder);
+        } finally {
+            fs.rmSync(path.join(__dirname, '../../test-data', fileA), { force: true });
+            fs.rmSync(path.join(__dirname, '../../test-data', fileB), { force: true });
+            await documentationPage.navigateToDocumentation().catch(() => {});
+            await documentationPage.searchDocument(parentFolder).catch(() => {});
+            const stillThere = await documentationPage.page.locator('#CardsContainerBody').getByText(parentFolder).isVisible().catch(() => false);
+            if (stillThere) {
+                await documentationPage.deleteFolder(parentFolder).catch(() => {});
+            }
+        }
+    });
 });
