@@ -1111,4 +1111,109 @@ test.describe('Procedures - Consents & Validation Tests', () => {
         expect(await helpIcons.count(), 'Expected tooltip/help icons in Procedure Configuration tab').toBeGreaterThanOrEqual(2);
         await helpIcons.first().hover();
     });
+
+    test('Biometric identification consent displays automatic biometric option and details @OVAC-5392 @OVAC-5556 @regression', async ({ proceduresPage, page }) => {
+        await page.goto(
+            `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/procedures/3955/consents`,
+            { waitUntil: 'domcontentloaded' }
+        );
+        await proceduresPage.dismissToastOrModal();
+
+        // OVAC-5392: Open existing Biometric identification step details via its 3-dots menu
+        const bioItem = page.locator('button, div').filter({ hasText: /Identificación biométrica|Biometric identification/i })
+            .filter({ has: page.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)') })
+            .last();
+        await bioItem.waitFor({ state: 'visible', timeout: 15000 });
+        await bioItem.locator('button:has(.ri-more-2-fill), button:has(.ri-more-2-line)').first().click();
+
+        const editOpt = page.locator('.MuiPopover-root:visible, [role="menu"]:visible')
+            .getByText(/^Edit$|^Details$|^Editar$|^Detalles$/i)
+            .first();
+        await editOpt.waitFor({ state: 'visible', timeout: 5000 });
+        await editOpt.click();
+
+        const bioDrawer = page.locator('.cbx-drawerPanel-block-open, [role="dialog"]:visible').last();
+        await expect(bioDrawer).toBeVisible({ timeout: 10000 });
+        await expect(bioDrawer).toContainText(/Biometric|Biométric|Automatic|Automátic|Manual/i, { timeout: 10000 });
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(400);
+
+        // OVAC-5556: Open '+' -> Biometric identification and verify Automatic biometric identification option is selectable
+        const addFab = page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+        await addFab.click();
+        await page.waitForTimeout(400);
+
+        const picker = page.locator('.cbx-drawerPanel-block-open').last();
+        const bioCard = picker.getByText(/Biometric identification|Identificación biométrica/i).first();
+        await bioCard.evaluate(el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            (el as HTMLElement).click();
+        });
+
+        const newBioDrawer = page.locator('.cbx-drawerPanel-block-open').last();
+        await expect(newBioDrawer).toContainText(/Automatic|Automátic|Biometric|Biométric/i, { timeout: 10000 });
+        await page.keyboard.press('Escape');
+    });
+
+    test('The user is able to add a PDF file during creation of a Signature consent @OVAC-5203 @regression', async ({ proceduresPage, page }, testInfo) => {
+        const fs = await import('fs');
+        const pdfPath = testInfo.outputPath('signature-consent-sample.pdf');
+        // Build a spec-compliant 1-page PDF with accurate xref offsets so server-side PDF parsers accept it
+        const objs = [
+            '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+            '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+            '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n',
+            '4 0 obj\n<< /Length 0 >>\nstream\n\nendstream\nendobj\n',
+        ];
+        let pdf = '%PDF-1.4\n';
+        const offsets: number[] = [];
+        for (const o of objs) {
+            offsets.push(Buffer.byteLength(pdf, 'utf8'));
+            pdf += o;
+        }
+        const xrefStart = Buffer.byteLength(pdf, 'utf8');
+        pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+        for (const off of offsets) {
+            pdf += `${String(off).padStart(10, '0')} 00000 n \n`;
+        }
+        pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+        fs.writeFileSync(pdfPath, pdf, 'utf8');
+
+        await page.goto(
+            `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/procedures/3955/consents`,
+            { waitUntil: 'domcontentloaded' }
+        );
+        await proceduresPage.dismissToastOrModal();
+
+        const addFab = page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+        await addFab.waitFor({ state: 'visible', timeout: 15000 });
+        await page.waitForTimeout(500);
+        await addFab.click();
+
+        const picker = page.locator('.cbx-drawerPanel-block-open').last();
+        if (!(await picker.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false))) {
+            await addFab.click({ force: true });
+        }
+        await expect(picker).toBeVisible({ timeout: 10000 });
+        const sigCard = picker.getByText(/Request the signature|Solicitar la firma/i).first();
+        await sigCard.waitFor({ state: 'visible', timeout: 10000 });
+        await sigCard.evaluate(el => {
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            (el as HTMLElement).click();
+        });
+
+        const sigDrawer = page.locator('.cbx-drawerPanel-block-open').last();
+        await sigDrawer.getByRole('textbox', { name: /Title|Título/i }).first().fill(`SigPdfUpload_${Date.now()}`);
+        const attTab = sigDrawer.locator('[role="tab"], button').filter({ hasText: /^ATTACHMENTS$|^ADJUNTOS$/i }).first();
+        await attTab.evaluate(el => (el as HTMLElement).click());
+        await page.waitForTimeout(400);
+
+        const [fileChooser] = await Promise.all([
+            page.waitForEvent('filechooser', { timeout: 10000 }),
+            sigDrawer.locator('p').filter({ hasText: /Drag your files here or click|Arrastra tus archivos/i }).first().click(),
+        ]);
+        await fileChooser.setFiles(pdfPath);
+        await expect(sigDrawer).toContainText(/signature-consent-sample/i, { timeout: 15000 });
+        await page.keyboard.press('Escape');
+    });
 });

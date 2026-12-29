@@ -119,7 +119,7 @@ f.test.describe('Institutions - Table Columns & Administration Tests', () => {
         await institutionsPage.verifyExternalIdHeaderDisplayed();
     });
 
-    f.test('When logged in to one organization, an admin or superadmin user can view the "Institutions" entry in the left menu @OVAC-5105 @OVAC-5493 @regression', async ({ institutionsPage }) => {
+    f.test('When logged in to one organization, an admin or superadmin user can view the "Institutions" entry in the left menu @OVAC-5105 @OVAC-5493 @OVAC-5035 @regression', async ({ institutionsPage }) => {
         await expect(institutionsPage.institutionsButton).toBeVisible({ timeout: 10000 });
         await expect(institutionsPage.institutionsButton).toBeEnabled();
     });
@@ -392,7 +392,7 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
         await institutionsPage.verifyEntitiesNameColumnSortable(envConfig.defaults.companyId);
     });
 
-    f.test('The "Consumptions" section is presented within the "Details" tab on the institutions page @OVAC-4910 @regression', async ({ institutionsPage }) => {
+    f.test('The "Consumptions" section is presented within the "Details" tab on the institutions page @OVAC-4910 @OVAC-5212 @OVAC-5232 @OVAC-5208 @OVAC-5235 @OVAC-5373 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyConsumptionsSectionInDetailsTab(envConfig.defaults.companyId);
     });
 
@@ -526,5 +526,27 @@ f.test.describe('Institutions - Entities, Licenses & Signing Settings Tests', ()
 
     f.test('The user is able to use pagination in Entities table @OVAC-5301 @regression', async ({ institutionsPage }) => {
         await institutionsPage.verifyEntitiesPagination();
+    });
+
+    f.test('Verify user can filter users by ROLE and STATUS on Organization Users tab @OVAC-5245 @OVAC-5256 @regression', async ({ institutionsPage }) => {
+        await institutionsPage.verifyEntityUsersRoleAndStatusFilters(envConfig.defaults.companyId);
+    });
+
+    f.test('On the Institutions page, the "Kiosks" tab is shown only for the Super Administrator @OVAC-5681 @regression', async ({ homePage, institutionsPage, page }) => {
+        const companyId = envConfig.defaults.companyId;
+        const settingsUrl = `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${companyId}/entities/edit/${companyId}/general/settings`;
+
+        // 1. As Global administrator (Superadmin): KIOSKS tab must be visible
+        await page.goto(settingsUrl, { waitUntil: 'domcontentloaded' });
+        await institutionsPage.dismissToastOrModal();
+        const kiosksTab = page.locator('[role="tab"], button').filter({ hasText: /^KIOSKS?$|^QUIOSCOS?$/i }).first();
+        await expect(kiosksTab).toBeVisible({ timeout: 15000 });
+
+        // 2. As Entity administrator (non-Superadmin): KIOSKS tab must NOT be visible
+        await homePage.simulateUserRole('admin');
+        await page.goto(settingsUrl, { waitUntil: 'domcontentloaded' });
+        await institutionsPage.dismissToastOrModal();
+        await page.waitForTimeout(1500);
+        await expect(kiosksTab).toHaveCount(0, { timeout: 5000 });
     });
 });

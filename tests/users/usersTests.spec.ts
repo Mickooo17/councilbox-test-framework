@@ -668,7 +668,7 @@ f.test.describe('Users - Details Page Tests', () => {
         await usersPage.verifyIncludeDeletedUsersInExport();
     });
 
-    f.test('Verify connected users filter option is available @OVAC-5146 @regression', async ({ usersPage }) => {
+    f.test('Verify connected users filter option is available @OVAC-5146 @OVAC-5145 @regression', async ({ usersPage }) => {
         // 1. Navigate to Users page
         await usersPage.navigateToUsers();
 
@@ -799,7 +799,7 @@ f.test.describe('Users - Details Page Tests', () => {
         }
     });
 
-    f.test('The user is able to create a new user with the "Appointment Agent" (Agent) role @OVAC-5011 @regression', async ({ usersPage }) => {
+    f.test('The user is able to create a new user with the "Appointment Agent" (Agent) role @OVAC-5011 @OVAC-5597 @OVAC-5731 @regression', async ({ usersPage }) => {
         await usersPage.navigateToUsers();
         await usersPage.clickAddUser();
 
@@ -926,5 +926,17 @@ f.test.describe('Users - Details Page Tests', () => {
                 await page.keyboard.press('Escape').catch(() => {});
             }
         }
+    });
+
+    f.test('Green online indicator dot is shown next to the currently logged-in user on the Users page @OVAC-4969 @regression', async ({ usersPage, page }) => {
+        await usersPage.navigateToUsers();
+        await usersPage.searchUser('Ammar Micijevic');
+        const loggedInRow = page.locator('tbody tr').filter({ hasText: 'Ammar Micijevic' }).first();
+        await loggedInRow.waitFor({ state: 'visible', timeout: 15000 });
+
+        const greenDot = loggedInRow.locator('td').first().locator('i.ri-checkbox-blank-circle-fill, span[class*="online" i], sup i').first();
+        await f.expect(greenDot).toBeVisible({ timeout: 10000 });
+        const color = await greenDot.evaluate(el => window.getComputedStyle(el).color);
+        expect(color, 'Expected green color for logged-in user indicator dot').toMatch(/rgb\(\s*0\s*,\s*128\s*,\s*0\s*\)|rgb\(\s*18\s*,\s*136\s*,\s*81\s*\)|rgb\(\s*34\s*,|rgb\(\s*46\s*,|rgb\(\s*76\s*,/i);
     });
 });

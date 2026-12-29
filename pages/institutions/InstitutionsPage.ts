@@ -1424,4 +1424,46 @@ export class InstitutionsPage extends BasePage {
             }
         });
     }
+
+    /**
+     * Filters users by ROLE (OVAC-5256) and STATUS (OVAC-5245) on Organization -> General -> USERS tab.
+     */
+    async verifyEntityUsersRoleAndStatusFilters(companyId: number = envConfig.defaults.companyId) {
+        await test.step(`Filter users by Role and Status on entity #${companyId} Users tab`, async () => {
+            await this.page.goto(resolveCompanyUrl(companyId, `entities/edit/${companyId}/general/users`), { waitUntil: 'domcontentloaded' });
+            await this.dismissToastOrModal();
+            await this.page.locator('table tbody tr').first().waitFor({ state: 'visible', timeout: 15000 });
+
+            // OVAC-5256: Filter by Role (locate by position so resetting works after selection changes text)
+            const roleCombo = this.page.locator('[role="combobox"]').nth(0);
+            await roleCombo.waitFor({ state: 'visible', timeout: 10000 });
+            await roleCombo.click({ force: true });
+            const roleOpt = this.page.locator('[role="option"]:visible, li:visible')
+                .filter({ hasText: /Global administrator|Administrador global|Admin agent|Supervisor/i })
+                .first();
+            await roleOpt.waitFor({ state: 'visible', timeout: 5000 });
+            const chosenRole = (await roleOpt.innerText()).trim();
+            await roleOpt.click();
+            await this.page.waitForTimeout(800);
+            await expect(this.page.locator('table tbody tr').first()).toContainText(new RegExp(chosenRole, 'i'), { timeout: 10000 });
+
+            // Reset role back to All roles
+            await roleCombo.click({ force: true });
+            const allRolesOpt = this.page.locator('[role="option"]:visible, li:visible').filter({ hasText: /All roles|Todos los roles/i }).first();
+            if (await allRolesOpt.isVisible({ timeout: 3000 }).catch(() => false)) {
+                await allRolesOpt.click();
+                await this.page.waitForTimeout(600);
+            }
+
+            // OVAC-5245: Filter by Status
+            const statusCombo = this.page.locator('[role="combobox"]').nth(1);
+            await statusCombo.waitFor({ state: 'visible', timeout: 10000 });
+            await statusCombo.click({ force: true });
+            const activeOpt = this.page.locator('[role="option"]:visible, li:visible').filter({ hasText: /^Activated$|^Active$|^Activado$|^Activo$/i }).first();
+            await activeOpt.waitFor({ state: 'visible', timeout: 5000 });
+            await activeOpt.click();
+            await this.page.waitForTimeout(800);
+            await expect(this.page.locator('table tbody tr').first()).toContainText(/Activated|Active|Activado|Activo/i, { timeout: 10000 });
+        });
+    }
 }

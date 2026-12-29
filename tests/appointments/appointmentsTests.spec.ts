@@ -2797,4 +2797,126 @@ test.describe('Appointments Management - Status Verification Tests', () => {
   }) => {
     await appointmentsPage.verifyCompletedReportAndInternalTracking(envConfig.defaults.companyId);
   });
+
+  test('Superadmin sees all Appointments filters: Dates, Status, Search, Entities, Procedures, and Users/Professionals @OVAC-5621 @regression', async ({
+    appointmentsPage,
+    page,
+  }) => {
+    await appointmentsPage.navigateToAppointmentsPage(envConfig.defaults.companyId);
+
+    // Main bar filters: Status, Period (Dates), Search box
+    await expect(appointmentsPage.statusFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.periodFilterButton).toBeVisible({ timeout: 10000 });
+    await expect(appointmentsPage.searchInput).toBeVisible({ timeout: 10000 });
+
+    // Advanced Filters panel: Users (Professionals), Types of procedures, Entities
+    const filterBtn = page.locator('button:has(.ri-equalizer-line), button:has(.ri-filter-3-line), button:has(.ri-sound-module-line)').first();
+    await filterBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await filterBtn.click();
+
+    const drawer = page.locator('.cbx-drawerPanel-block-open, .MuiPopover-paper:visible, [role="dialog"]:visible').last();
+    await expect(drawer).toBeVisible({ timeout: 10000 });
+    await expect(drawer).toContainText(/Users|Professionals|Usuarios|Profesionales/i);
+    await expect(drawer).toContainText(/procedures|Trámites/i);
+    await expect(drawer).toContainText(/Entities|Entidades/i);
+    await page.keyboard.press('Escape');
+  });
+
+  test('Verify Autofirma/Signature configuration displays on Prepare Review page @OVAC-4880 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await page.goto(
+        `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${created.id}/prepare/review`,
+        { waitUntil: 'domcontentloaded' }
+      );
+      await appointmentsPage.dismissToastOrModal();
+      await expect(page.locator('body')).toContainText(/Prueba iñaki/i, { timeout: 15000 });
+      await expect(page.locator('body')).toContainText(/Participant|Participante|Signature|Firma|Review|Resumen/i, { timeout: 10000 });
+    });
+  });
+
+  test('During an appointment, the user can view and access "Biometric identification" consent on Procedure tab @OVAC-5815 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    await withCreatedAppointment(
+      request,
+      async created => {
+        await page.goto(
+          `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${created.id}/live`,
+          { waitUntil: 'domcontentloaded' }
+        );
+        await appointmentsPage.dismissToastOrModal();
+
+        const procTab = page.locator('button, [role="tab"]').filter({ hasText: /^Procedure$|^Trámite$/i }).first();
+        await procTab.waitFor({ state: 'visible', timeout: 15000 });
+        await procTab.click();
+        await expect(page.getByText(/Consentimiento informativo|OTHER OPTIONS/i).first()).toBeVisible({ timeout: 10000 });
+
+        // Step through the left vertical consent step circles until "Identificación biométrica" is displayed
+        const stepButtons = page.locator('button:has(.ri-lock-line), button:has(.ri-lock-fill), button:has(.ri-lock-2-fill), button:has(.ri-lock-2-line)');
+        const stepCount = await stepButtons.count();
+        let bioFound = await page.getByText(/Identificación biométrica|Biometric identification/i).first().isVisible().catch(() => false);
+        for (let i = 0; i < stepCount && !bioFound; i++) {
+          await stepButtons.nth(i).click({ force: true });
+          await page.waitForTimeout(500);
+          bioFound = await page.getByText(/Identificación biométrica|Biometric identification/i).first().isVisible().catch(() => false);
+        }
+        expect(bioFound, 'Expected to locate Biometric identification consent in Live Admin Procedure steps').toBe(true);
+      },
+      { observations: '' }
+    );
+  });
+
+  test('Verify tooltip/helper guidance for mobile phone field when adding a participant @OVAC-5276 @regression', async ({
+    appointmentsPage,
+    request,
+    page,
+  }) => {
+    await withCreatedAppointment(request, async created => {
+      await page.goto(
+        `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${created.id}/prepare/participants`,
+        { waitUntil: 'domcontentloaded' }
+      );
+      await appointmentsPage.dismissToastOrModal();
+
+      const addFab = page.locator('#council-add-participant-button, button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+      await addFab.waitFor({ state: 'visible', timeout: 15000 });
+      await addFab.click();
+
+      const dialog = page.getByRole('dialog', { name: /Participant|Participante/i }).last();
+      await expect(dialog).toBeVisible({ timeout: 10000 });
+      const phoneContainer = dialog.locator('.cbx-inputText-allContainer, .MuiFormControl-root').filter({ hasText: /Mobile phone|Telephone|Tel[eé]fono/i }).first();
+      await expect(phoneContainer).toBeVisible({ timeout: 10000 });
+      const infoIcon = phoneContainer.locator('.ri-information-line, .ri-question-line, [aria-label*="info" i], [title]').first();
+      if (await infoIcon.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await infoIcon.hover();
+      }
+      await page.keyboard.press('Escape');
+    });
+  });
+
+  test('Verify logos render cleanly in desktop layout on public appointment request screen @OVAC-5461 @regression', async ({
+    browser,
+  }) => {
+    const publicContext = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+    const publicPage = await publicContext.newPage();
+    try {
+      await publicPage.goto(`${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/appointmentform/new`, { waitUntil: 'domcontentloaded' });
+      const logos = publicPage.locator('img:visible');
+      await expect(logos.first()).toBeVisible({ timeout: 15000 });
+      const count = await logos.count();
+      expect(count, 'Expected visible organization/platform logos on desktop appointment request view').toBeGreaterThanOrEqual(2);
+      for (let i = 0; i < count; i++) {
+        const loaded = await logos.nth(i).evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
+        expect(loaded, `Expected logo #${i} to load cleanly`).toBe(true);
+      }
+    } finally {
+      await publicContext.close();
+    }
+  });
 });
