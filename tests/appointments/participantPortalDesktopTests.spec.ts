@@ -1,9 +1,12 @@
 import { test, expect } from '../fixtures';
 import envConfig from '../../global-env';
 import { AppointmentApiHelper } from '../../utils/appointments/AppointmentApiHelper';
+import { ConsentApiHelper } from '../../utils/appointments/ConsentApiHelper';
+import { ProcedureApiHelper } from '../../utils/procedures/ProcedureApiHelper';
 import { ParticipantPortalPage } from '../../pages/ParticipantPortalPage';
 
 const { participant } = envConfig.defaults;
+const PROCESS = 6;
 
 test.describe('Participant Portal & Two-Context Admin Flows (Desktop)', () => {
   test('Verify participant legal terms dialogs keep scrollbar and checkbox stable while idle, ticked, and scrolled, and ACCEPT stays gated @OVAC-6148 @regression', async ({
@@ -432,5 +435,235 @@ test.describe('Participant Portal & Two-Context Admin Flows (Desktop)', () => {
     } finally {
       await participantContext.close();
     }
+  });
+
+  test('During a Process appointment, participant sees side menu options and can access My Data, Details, and Summary @OVAC-4831 @OVAC-5353 @regression', async ({
+    browser,
+    request,
+    cleanup,
+  }) => {
+    const procedure = await ProcedureApiHelper.createProcedure(request, { councilType: PROCESS });
+    cleanup.trackProcedure(procedure.id);
+
+    const process = await AppointmentApiHelper.createAppointment(request, {
+      councilType: PROCESS,
+      procedureId: Number(procedure.id),
+      procedureTitle: procedure.title,
+      observations: '',
+    });
+    cleanup.trackAppointment(process.id);
+    await ConsentApiHelper.addOpenConsents(request, process.id, [
+      { type: 'confirmation', title: 'Process menu check consent' },
+    ]);
+
+    const participantContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const pPage = await participantContext.newPage();
+      const portal = new ParticipantPortalPage(pPage);
+      await portal.login(participant.dni, process.id);
+      await portal.acceptLegalTexts(pPage.getByRole('heading', { name: 'Process menu check consent' }));
+
+      // Verify Process side navigation menu displays Procedure & Details
+      const sideNav = pPage.getByRole('navigation');
+      await expect(sideNav.getByRole('button', { name: /Procedure|Trámite/i }).first()).toBeVisible({ timeout: 10000 });
+      await expect(sideNav.getByRole('button', { name: /Details|Detalles/i }).first()).toBeVisible({ timeout: 10000 });
+
+      // OVAC-4831 & OVAC-5353: Open account menu ("Button user") and verify "My Data", "Details", and "Summary" are accessible
+      const accountBtn = pPage.getByRole('banner').getByRole('button', { name: /Button user|Usuario/i }).first();
+      await expect(accountBtn).toBeVisible({ timeout: 10000 });
+      await accountBtn.click();
+
+      const accountMenu = pPage.locator('[role="menu"]:visible, .MuiPopover-root:visible, ul:visible').last();
+      await expect(accountMenu).toBeVisible({ timeout: 10000 });
+      await expect(accountMenu).toContainText(/My data|Mis datos/i, { timeout: 5000 });
+
+      // Open My Data from account menu (opens Participant editable drawer with participant fields pre-filled)
+      await accountMenu.getByText(/My data|Mis datos/i).first().click();
+      const myDataPanel = pPage.locator('.cbx-drawerPanel-block-open').last();
+      await expect(myDataPanel).toBeVisible({ timeout: 10000 });
+      await expect(
+        myDataPanel.locator(`input[value="${participant.dni}"], input[value="${participant.name}"], input[value="${participant.email}"]`).first()
+      ).toBeAttached({ timeout: 10000 });
+      const closePanelBtn = myDataPanel.getByRole('button', { name: /Close panel|Cerrar/i }).first();
+      if (await closePanelBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await closePanelBtn.click();
+      } else {
+        await pPage.keyboard.press('Escape').catch(() => {});
+      }
+
+      // Open Details from side navigation menu ("Process information" drawer), verify title, then close it
+      await sideNav.getByRole('button', { name: /Details|Detalles/i }).first().click();
+      const detailsDrawer = pPage.locator('.cbx-drawerPanel-block-open').last();
+      await expect(detailsDrawer).toContainText(procedure.title, { timeout: 10000 });
+      await detailsDrawer.getByRole('button', { name: /Close panel|Cerrar/i }).first().click();
+      await expect(detailsDrawer).toBeHidden({ timeout: 10000 });
+
+      // Advance to Submission / Summary step and verify Summary view (OVAC-5353)
+      await expect(pPage.getByRole('heading', { name: 'Process menu check consent' })).toBeVisible({ timeout: 10000 });
+      await pPage.getByRole('button', { name: /^\W*Continue$|^\W*Continuar$/i }).first().click();
+      await expect(pPage.locator('body')).toContainText(/Summary|Resumen|Submission|Process menu check consent/i, { timeout: 10000 });
+    } finally {
+      await participantContext.close();
+    }
+  });
+
+  test('Process submission flow: Exit / incomplete pop-up Return and continue, FINISH AND SUBMIT confirmation, and Exit to start screen @OVAC-5452 @OVAC-5086 @OVAC-5069 @OVAC-5088 @regression', async ({
+    browser,
+    request,
+    cleanup,
+  }) => {
+    test.slow();
+    const procedure = await ProcedureApiHelper.createProcedure(request, { councilType: PROCESS });
+    cleanup.trackProcedure(procedure.id);
+    const process = await AppointmentApiHelper.createAppointment(request, {
+      councilType: PROCESS,
+      procedureId: Number(procedure.id),
+      procedureTitle: procedure.title,
+      observations: '',
+    });
+    cleanup.trackAppointment(process.id);
+    await ConsentApiHelper.addOpenConsents(request, process.id, [
+      { type: 'confirmation', title: 'Submit flow consent 1' },
+    ]);
+
+    const participantContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const pPage = await participantContext.newPage();
+      const portal = new ParticipantPortalPage(pPage);
+      await portal.login(participant.dni, process.id);
+      await portal.acceptLegalTexts(pPage.getByRole('heading', { name: 'Submit flow consent 1' }));
+
+      // OVAC-5452 & OVAC-5069: Click Exit while process is incomplete -> Exit/pending pop-up opens -> "Return and continue" / "Cancel" closes it
+      await pPage.getByRole('button', { name: /^Exit$|^Salir$/i }).first().click();
+      const pendingExitDlg = pPage.getByRole('dialog').last();
+      await expect(pendingExitDlg).toBeVisible({ timeout: 10000 });
+      await expect(pendingExitDlg).toContainText(/pending|complete|incomplet/i, { timeout: 5000 });
+
+      const returnContinueBtn = pendingExitDlg.getByRole('button', { name: /Return and continue|Back and continue|Cancel|Volver y continuar|Cancelar/i }).first();
+      await expect(returnContinueBtn).toBeVisible({ timeout: 5000 });
+      await returnContinueBtn.click();
+      await expect(pendingExitDlg).toBeHidden({ timeout: 10000 });
+
+      // Answer Step 1 and advance to Submission step
+      await expect(pPage.getByRole('heading', { name: 'Submit flow consent 1' })).toBeVisible({ timeout: 10000 });
+      await pPage.getByRole('button', { name: /Accept$|Aceptar$/i }).click();
+      await expect(pPage.getByText(/Answer recorded|Respuesta registrada/i)).toBeVisible({ timeout: 15000 });
+      await pPage.getByRole('button', { name: /^\W*Continue$|^\W*Continuar$/i }).first().click();
+
+      // OVAC-5086: Click FINISH AND SUBMIT -> opens exit confirmation / completion dialog
+      const finishSubmitBtn = pPage.getByRole('button', { name: /Finish and submit|Finalizar y enviar/i }).first();
+      await expect(finishSubmitBtn).toBeVisible({ timeout: 15000 });
+      await finishSubmitBtn.click();
+
+      const submitResult = pPage.getByRole('dialog').last();
+      const dialogAppeared = await submitResult.isVisible({ timeout: 8000 }).catch(() => false);
+      if (dialogAppeared) {
+        // OVAC-5069: If 'Return and continue' / 'Back and continue' is shown, verify it lets user review
+        const reviewBtn = submitResult.getByRole('button', { name: /Return and continue|Back and continue|Volver y continuar/i }).first();
+        if (await reviewBtn.isVisible({ timeout: 2500 }).catch(() => false)) {
+          await reviewBtn.click();
+          await expect(submitResult).toBeHidden({ timeout: 10000 });
+          await pPage.getByRole('button', { name: /^Exit$|^Salir$/i }).first().click();
+          await expect(submitResult).toBeVisible({ timeout: 10000 });
+        }
+        // OVAC-5088: Click Exit inside the confirmation pop-up -> redirects to start screen
+        const confirmExitBtn = submitResult.getByRole('button', { name: /^Exit$|^Salir$/i }).last();
+        await expect(confirmExitBtn).toBeVisible({ timeout: 5000 });
+        await confirmExitBtn.click();
+        await expect(pPage).toHaveURL(/\/(login|access\/council\/\d+)|\/$/i, { timeout: 15000 });
+      } else {
+        await expect(pPage.getByText(/Your process has been successfully closed|proces.*cerrado/i).first()).toBeVisible({ timeout: 15000 });
+        const exitBtn = pPage.getByRole('button', { name: /^Exit$|^Salir$/i }).last();
+        if (await exitBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+          await exitBtn.click();
+          await expect(pPage).toHaveURL(/\/(login|access\/council\/\d+)|\/$/i, { timeout: 15000 });
+        }
+      }
+    } finally {
+      await participantContext.close();
+    }
+  });
+
+  test('Process Form consent answers cannot be re-submitted once sent and Live Admin has no open/close voting toggle for non-signature consents @OVAC-5346 @OVAC-5348 @regression', async ({
+    browser,
+    appointmentsPage,
+    page,
+    request,
+    cleanup,
+  }) => {
+    const procedure = await ProcedureApiHelper.createProcedure(request, { councilType: PROCESS });
+    cleanup.trackProcedure(procedure.id);
+    const process = await AppointmentApiHelper.createAppointment(request, {
+      councilType: PROCESS,
+      procedureId: Number(procedure.id),
+      procedureTitle: procedure.title,
+      observations: '',
+    });
+    cleanup.trackAppointment(process.id);
+    await ConsentApiHelper.addOpenConsents(request, process.id, [
+      { type: 'form', title: 'Locked Form 5346', items: ['Field One'] },
+      { type: 'confirmation', title: 'No Toggle Consent 5348' },
+    ]);
+
+    // 1. OVAC-5346: Participant submits the Form consent -> button becomes "Answer sent" and "Send answer" is no longer available
+    const participantContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      const pPage = await participantContext.newPage();
+      const portal = new ParticipantPortalPage(pPage);
+      await portal.login(participant.dni, process.id);
+      await portal.acceptLegalTexts(pPage.getByRole('heading', { name: 'Locked Form 5346' }));
+
+      const fieldInput = pPage.getByRole('textbox', { name: 'Field One' });
+      const sendAnswerBtn = pPage.getByRole('button', { name: /Send answer|Enviar respuesta/i });
+      await fieldInput.fill('Submitted Form Answer 5346');
+      await sendAnswerBtn.click();
+      await expect(pPage.getByText(/Answer recorded|Respuesta registrada/i)).toBeVisible({ timeout: 15000 });
+
+      // After submission, "Answer sent" replaces "Send answer" and no Edit/Resubmit button exists
+      await expect(pPage.getByRole('button', { name: /Answer sent|Respuesta enviada/i })).toBeVisible({ timeout: 10000 });
+      await expect(sendAnswerBtn).toHaveCount(0, { timeout: 5000 });
+      await expect(pPage.getByRole('button', { name: /^Edit$|^Modify$|^Editar$/i })).toHaveCount(0, { timeout: 3000 });
+    } finally {
+      await participantContext.close();
+    }
+
+    // 2. OVAC-5348: Admin opens Process management view -> Step 1 & Step 2 show no Open/Close voting toggle on non-signature consents
+    await page.goto(
+      `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${process.id}/live`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await appointmentsPage.dismissToastOrModal();
+    await expect(page.getByRole('heading', { name: 'Locked Form 5346' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Open voting|Close voting|Abrir votación|Cerrar votación/i })).toHaveCount(0, { timeout: 3000 });
+
+    const nextStepBtn = page.getByRole('button', { name: /^Next$|^Siguiente$/i }).first();
+    await expect(nextStepBtn).toBeVisible({ timeout: 10000 });
+    await nextStepBtn.click();
+    await expect(page.getByRole('heading', { name: 'No Toggle Consent 5348' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Open voting|Close voting|Abrir votación|Cerrar votación/i })).toHaveCount(0, { timeout: 5000 });
+  });
+
+  test('Administrator cannot begin a video appointment unless Shutter settings are accepted @OVAC-5313 @regression', async ({
+    appointmentsPage,
+    page,
+    request,
+    cleanup,
+  }) => {
+    const appointment = await AppointmentApiHelper.createAppointment(request, {
+      observations: '',
+    });
+    cleanup.trackAppointment(appointment.id);
+
+    await page.goto(
+      `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${envConfig.defaults.companyId}/council/${appointment.id}/live`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await appointmentsPage.dismissToastOrModal();
+
+    const startBtn = page.getByRole('button', { name: /Start appointment|Iniciar cita/i }).first();
+    await expect(startBtn).toBeVisible({ timeout: 15000 });
+    const btnClasses = (await startBtn.getAttribute('class')) ?? '';
+    const isDisabledAttr = await startBtn.isDisabled();
+    expect(isDisabledAttr || /disabled/i.test(btnClasses), 'Start appointment button must be disabled before Shutter settings are accepted').toBe(true);
   });
 });

@@ -3107,4 +3107,141 @@ test.describe('Appointments Management - Status Verification Tests', () => {
     }
     await expect(resultsDrawer).toBeHidden({ timeout: 15000 });
   });
+
+  test('Multi-procedure appointment shows procedure dropdown when creating a new consent @OVAC-5024 @regression', async ({
+    appointmentsPage,
+    page,
+    request,
+    cleanup,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, { observations: '' });
+    cleanup.trackAppointment(created.id);
+
+    const companyId = envConfig.defaults.companyId;
+    const secondProc = '1REAL PROC';
+
+    // 1. Add a second procedure on Prepare Details tab
+    await page.goto(
+      `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${companyId}/council/${created.id}/prepare/details`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await appointmentsPage.dismissToastOrModal();
+
+    const addProcBtn = page.locator('button:has(.ri-add-circle-line)').first();
+    await expect(addProcBtn).toBeVisible({ timeout: 15000 });
+    await addProcBtn.click();
+
+    const procDialog = page.getByRole('dialog', { name: /Procedures|Trámites/i }).first();
+    await expect(procDialog).toBeVisible({ timeout: 10000 });
+    const secondProcRow = procDialog.locator('tbody tr').filter({ hasText: secondProc }).first();
+    await expect(secondProcRow).toBeVisible({ timeout: 10000 });
+    await secondProcRow.getByRole('checkbox').first().evaluate(el => (el as HTMLElement).click());
+    const continueProcBtn = procDialog.getByRole('button', { name: /^Continue$|^Continuar$/i }).first();
+    await continueProcBtn.evaluate(el => (el as HTMLElement).click());
+    await expect(procDialog).toBeHidden({ timeout: 15000 });
+    await expect(page.getByText(secondProc, { exact: false }).first()).toBeVisible({ timeout: 10000 });
+
+    // 2. OVAC-5024: Navigate to Prepare Consents tab -> click '+' -> Consent -> verify Procedures dropdown lists both procedures
+    await page.goto(
+      `${envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '')}/company/${companyId}/council/${created.id}/prepare/consents`,
+      { waitUntil: 'domcontentloaded' }
+    );
+    await appointmentsPage.dismissToastOrModal();
+
+    const addFab = page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last();
+    await expect(addFab).toBeVisible({ timeout: 15000 });
+    await addFab.click();
+
+    const stepPicker = page.locator('.cbx-drawerPanel-block-open, [role="dialog"]:visible').last();
+    await expect(stepPicker).toBeVisible({ timeout: 10000 });
+    const consentCard = stepPicker.getByText(/^Consents$|^Consentimientos$|Confirmation|Confirmación/i).first();
+    await consentCard.evaluate(el => {
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      (el as HTMLElement).click();
+    });
+
+    const consentForm = page.locator('.cbx-drawerPanel-block-open, [role="dialog"]:visible').last();
+    const procDropdown = consentForm.getByRole('combobox', { name: /Procedure|Trámite/i }).first()
+      .or(consentForm.locator('[role="combobox"]').first());
+    await expect(procDropdown).toBeVisible({ timeout: 10000 });
+    await procDropdown.evaluate(el => (el as HTMLElement).click());
+
+    const optionsList = page.locator('[role="option"]:visible, [role="listbox"] li:visible');
+    await expect(optionsList.filter({ hasText: secondProc }).first()).toBeVisible({ timeout: 10000 });
+    expect(await optionsList.count()).toBeGreaterThanOrEqual(2);
+    await page.keyboard.press('Escape');
+  });
+
+  test('Free navigation procedure allows modifying consents/documents during appointment preparation, while Linear procedure restricts changes @OVAC-5720 @OVAC-5723 @regression', async ({
+    appointmentsPage,
+    proceduresPage,
+    page,
+    request,
+  }) => {
+    test.slow();
+    const companyId = envConfig.defaults.companyId;
+    const baseOrigin = envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '');
+
+    // 1. OVAC-5720: Free navigation procedure (default procedure 3955) allows adding a consent on Prepare Consents tab
+    const freeAppt = await AppointmentApiHelper.createAppointment(request, { observations: '' });
+    try {
+      await appointmentsPage.addConsentAndContinueInPrepareTab(freeAppt.id, `FreeNavConsent_${Date.now()}`, companyId);
+      await expect(page).toHaveURL(/\/prepare\/documentation/i, { timeout: 15000 });
+      // Verify '+' add button is enabled/visible on Prepare Documentation tab for Free procedure
+      await expect(page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)').last()).toBeVisible({ timeout: 10000 });
+    } finally {
+      await AppointmentApiHelper.cancelAppointment(request, freeAppt.id).catch(() => {});
+    }
+
+    // 2. OVAC-5723: Linear/Rigid navigation procedure restricts modifying consents & documentation during appointment preparation
+    await runWithRigidProcedureAppointment('LinearPrep5723', proceduresPage, page, request, async (linearApptId) => {
+      await page.goto(`${baseOrigin}/company/${companyId}/council/${linearApptId}/prepare/consents`, { waitUntil: 'domcontentloaded' });
+      await appointmentsPage.dismissToastOrModal();
+      await expect(page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)')).toHaveCount(0, { timeout: 10000 });
+
+      await page.goto(`${baseOrigin}/company/${companyId}/council/${linearApptId}/prepare/documentation`, { waitUntil: 'domcontentloaded' });
+      await appointmentsPage.dismissToastOrModal();
+      await expect(page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)')).toHaveCount(0, { timeout: 10000 });
+    });
+  });
+
+  test('An appointment marked as Read-only cannot be modified on Appointments page or in Live Admin @OVAC-5244 @OVAC-5247 @regression', async ({
+    appointmentsPage,
+    page,
+    request,
+    cleanup,
+  }) => {
+    const created = await AppointmentApiHelper.createAppointment(request, { observations: '' });
+    cleanup.trackAppointment(created.id);
+
+    const companyId = envConfig.defaults.companyId;
+    const baseOrigin = envConfig.baseUrl.replace(/\/admin\/?$/, '').replace(/\/$/, '');
+
+    // 1. Enable "Read-only mode" on Prepare Configuration tab and save
+    await appointmentsPage.verifyReadOnlyModeSelectableForRigidProcedure(created.id, companyId);
+    const continueBtn = page.getByRole('button', { name: /^Continue\b|^Continuar\b/i }).first();
+    if (await continueBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await continueBtn.click();
+      await page.waitForURL(/\/prepare\/review/i, { timeout: 15000 }).catch(() => {});
+    }
+
+    // 2. OVAC-5244: On Appointments page, check that the Read-only appointment cannot be edited/modified
+    await appointmentsPage.navigateToAppointmentsPage(companyId);
+    await appointmentsPage.dismissToastOrModal();
+    const row = page.locator('tr').filter({ hasText: String(created.id) }).first();
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.getByRole('button', { name: /More|Más/i }).last().click();
+    const rowMenu = page.locator('.MuiPopover-root:visible, [role="menu"]:visible, ul:visible').last();
+    await expect(rowMenu).toBeVisible({ timeout: 5000 });
+    await expect(rowMenu.getByText(/^Edit$|^Editar$/i)).toHaveCount(0, { timeout: 3000 });
+    await page.keyboard.press('Escape');
+
+    // 3. OVAC-5247: In Live Admin, adding new consents/modifications is blocked while Read-only mode is enabled
+    await page.goto(`${baseOrigin}/company/${companyId}/council/${created.id}/live`, { waitUntil: 'domcontentloaded' });
+    await appointmentsPage.dismissToastOrModal();
+    const procTab = page.getByRole('button', { name: /^Procedure$|^Trámite$/i }).first();
+    await expect(procTab).toBeVisible({ timeout: 15000 });
+    await procTab.click();
+    await expect(page.locator('button[aria-label="Floating action button"], button:has(.ri-add-line)')).toHaveCount(0, { timeout: 5000 });
+  });
 });
